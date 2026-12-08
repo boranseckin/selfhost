@@ -23,6 +23,7 @@ Everything runs as VMs on a single Proxmox node.
 |---|---|---|---|
 | `mossy` | `mossy/` | Tailscale, plus forgejo and aiostreams via its Cloudflare tunnel | everything not listed below |
 | `copyparty` | `copyparty/` | Internet, via its own Cloudflare tunnel | copyparty, cloudflared, watchtower |
+| `runner` | `runner/` | None (outbound only); reaches Forgejo over the tailnet at `git.<tailnet>.ts.net` | forgejo-runner (Docker-in-Docker), watchtower |
 
 Each host clones this repo and runs the compose files in its own folder:
 
@@ -54,6 +55,15 @@ host folder rather than symlinked, so every folder is self-contained.
   ```
 
   `chmod 600 accounts.secret`; it must be owned by uid 1000 (the container user).
+
+### runner secrets
+
+- `forgejo-runner.secret`: the runner's YAML config, mounted as `/data/runner-config.yml`.
+  Create the runner in Forgejo (Actions → Runners → Create new runner) and put its uuid and token
+  under `server.connections.forgejo`, with `url: https://git.<tailnet>.ts.net/`.
+
+The runner VM holds no data worth keeping, so it is excluded from VM backups; rebuild it from the
+template and re-register instead.
 
 ## Internet-facing (dmz) VMs
 

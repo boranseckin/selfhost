@@ -19,7 +19,7 @@ services:
       - FORGEJO____APP_DISPLAY_NAME_FORMAT={APP_NAME}
       - FORGEJO__server__DOMAIN=git.boranseckin.com
       - FORGEJO__server__ROOT_URL=https://git.boranseckin.com
-      - FORGEJO__server__SSH_DOMAIN=mossy.dorper-lake.ts.net:222
+      - FORGEJO__server__SSH_DOMAIN=git.dorper-lake.ts.net
       - FORGEJO__server__LANDING_PAGE=/boranseckin
       - FORGEJO__ui_0x2E_meta__AUTHOR=Boran Seckin
       - FORGEJO__ui_0x2E_meta__DESCRIPTION=A personal Git server hosting open-source projects and experiments. Browse repositories, track issues, and explore code.
@@ -28,8 +28,15 @@ services:
       - data:/data
       - /etc/timezone:/etc/timezone:ro
       - /etc/localtime:/etc/localtime:ro
-    ports:
-      - '222:22'
+    labels:
+      docktail.service.enable: true
+      docktail.service.name: git
+      docktail.service.port: 3000
+      docktail.service.service-port: 443
+      docktail.service.1.name: git
+      docktail.service.1.port: 22
+      docktail.service.1.protocol: tcp
+      docktail.service.1.service-port: 22
     networks:
       - forgejo
       - cloudflared
