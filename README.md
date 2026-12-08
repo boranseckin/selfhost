@@ -14,3 +14,64 @@
 - [cloudflared](https://github.com/cloudflare/cloudflared)
 - [watchtower](https://github.com/containrrr/watchtower)
 - [dozzle](https://github.com/amir20/dozzle)
+
+## Hosts
+
+Everything runs as VMs on a single Proxmox node.
+
+| Host | Folder | Exposure | Runs |
+|---|---|---|---|
+| `mossy` | repo root (moving to `mossy/`) | Tailscale, plus forgejo and aiostreams via its Cloudflare tunnel | everything not listed below |
+| `copyparty` | `copyparty/` | Internet, via its own Cloudflare tunnel | copyparty, cloudflared, watchtower |
+
+Each host clones this repo and runs the compose files in its own folder:
+
+```bash
+git clone https://git.boranseckin.com/boranseckin/selfhost ~/selfhost
+cd ~/selfhost/<host>
+docker compose -f <service>.yaml up -d
+```
+
+Secrets (`*.secret`) are gitignored and live next to the compose files on each host.
+Shared files such as `cloudflared.yaml` and `watchtower.yaml` are copied into each
+host folder rather than symlinked, so every folder is self-contained.
+
+### copyparty secrets
+
+- `cloudflared.secret`: `TUNNEL_TOKEN=...` for the `copyparty` tunnel.
+- `accounts.secret`: copyparty `[accounts]` section, included from `copyparty.conf`.
+  Generate the hash with the salt from `copyparty.conf`:
+
+  ```bash
+  docker run --rm -it copyparty/ac --ah-alg argon2 --ah-salt <ah-salt> --ah-cli
+  ```
+
+  ```
+  [accounts]
+    boran: +<hash>
+  ```
+
+  `chmod 600 accounts.secret`; it must be owned by uid 1000 (the container user).
+
+## Internet-facing (dmz) VMs
+
+Each internet-facing service gets its own VM, cloned from a Debian 13 cloud-init template.
+
+**Template** (Proxmox web UI): enable the *Import* content type on `local`, download
+`debian-13-genericcloud-amd64.qcow2` to it, create a VM that imports it as `scsi0`
+(VirtIO SCSI single, guest agent on, firewall on the NIC), add a CloudInit drive and
+serial console, then boot once to install `qemu-guest-agent` and the SSH user CA
+(`/etc/ssh/boran_ca.pub` plus `TrustedUserCAKeys`, no passwords, no root login).
+Run `cloud-init clean --logs --machine-id`, delete `/etc/ssh/ssh_host_*`, shut down,
+clear the Cloud-Init SSH key and convert to a template.
+
+**Per VM**:
+
+1. Full clone, set memory/disk, static IP in Cloud-Init, start at boot.
+2. Add swap, `unattended-upgrades`, Docker.
+3. Tailscale: `tailscale up --advertise-tags=tag:dmz --accept-dns=false`.
+   The tailnet policy gives `tag:dmz` no outbound grants, so it cannot reach any
+   tailnet device (including the tailnet DNS resolver, hence `--accept-dns=false`).
+4. A dedicated Cloudflare tunnel for the VM.
+5. Proxmox firewall on the VM: input DROP; outbound allowed to DNS on the gateway,
+   dropped to the rest of the LAN, allowed to the internet.
