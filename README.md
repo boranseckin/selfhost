@@ -21,7 +21,7 @@ Everything runs as VMs on a single Proxmox node.
 
 | Host | Folder | Exposure | Runs |
 |---|---|---|---|
-| `mossy` | repo root (moving to `mossy/`) | Tailscale, plus forgejo and aiostreams via its Cloudflare tunnel | everything not listed below |
+| `mossy` | `mossy/` | Tailscale, plus forgejo and aiostreams via its Cloudflare tunnel | everything not listed below |
 | `copyparty` | `copyparty/` | Internet, via its own Cloudflare tunnel | copyparty, cloudflared, watchtower |
 
 Each host clones this repo and runs the compose files in its own folder:
@@ -33,6 +33,8 @@ docker compose -f <service>.yaml up -d
 ```
 
 Secrets (`*.secret`) are gitignored and live next to the compose files on each host.
+systemd units in a host folder are symlinked into `/etc/systemd/system/`, e.g.
+`sudo ln -s ~/selfhost/mossy/walrus-plays.timer /etc/systemd/system/`.
 Shared files such as `cloudflared.yaml` and `watchtower.yaml` are copied into each
 host folder rather than symlinked, so every folder is self-contained.
 

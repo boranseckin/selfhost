@@ -2,7 +2,7 @@
 
 set -euo pipefail
 
-SELFHOST_DIR="/home/boran/selfhost"
+SELFHOST_DIR="$(dirname "$(readlink -f "$0")")"   # the folder this script lives in
 BACKUP_ROOT="/root/backups/docker-volumes"
 DATE=$(date +%Y-%m-%d)
 DEST="$BACKUP_ROOT/$DATE"
@@ -37,7 +37,6 @@ docker exec ezbookkeeping-db-1 pg_dump -U "$EZBOOK_DB_USER" "$EZBOOK_DB_NAME" | 
 # --- Volume archives ---
 VOLUMES=(
   aiostreams_data
-  copyparty_state
   forgejo_data
   obsidian_data
   obsidian_etc

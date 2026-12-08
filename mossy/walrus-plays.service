@@ -5,6 +5,6 @@ After=network-online.target
 
 [Service]
 Type=oneshot
-EnvironmentFile=/home/boran/selfhost/walrus.secret
+EnvironmentFile=/home/boran/selfhost/mossy/walrus.secret
 ExecStart=/usr/bin/curl -fsS --max-time 60 -H "Authorization: Bearer ${CRON_SECRET}" https://www.boranseckin.com/api/cron/plays
 DynamicUser=yes

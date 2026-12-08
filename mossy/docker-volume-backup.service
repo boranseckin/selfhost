@@ -1,0 +1,8 @@
+[Unit]
+Description=Backup Docker volumes to Backblaze B2
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/home/boran/selfhost/mossy/backup.sh
