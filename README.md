@@ -46,9 +46,51 @@ host folder rather than symlinked, so every folder is self-contained.
 Every host runs `check.sh` from `docker-check.timer` (every 5 min), which pings healthchecks.io: success when all
 containers are running and healthy, failure (with details) when one is stopped, unhealthy or
 restarting. A missing ping also alerts, so a dead VM or timer is caught. `mossy/backup.sh` pings
-its own check with start, exit status and the log tail. Ping URLs live in each host's
+its own check with start, exit status and the log tail (see Backups below). Ping URLs live in each host's
 `healthcheck.secret` (`HC_CONTAINERS_URL=…`, plus `HC_BACKUP_URL=…` on mossy).
 Proxmox emails warnings and errors only (its `warn-matcher`).
+
+### Backups
+
+Two layers, each kept briefly on the host and longer in Backblaze B2:
+
+| What | When | On the host | Offsite (B2) |
+|---|---|---|---|
+| Whole VMs (Proxmox backup job → `local`) | daily 02:00; all guests except 103 (runner) and 9000 (template) | last 2 per VM (`keep-last=2`) | `mossy-backups/proxmox`, uploaded by `rclone-b2-backup.timer` on pve at 04:00 |
+| mossy Docker volumes and Postgres dumps (`mossy/backup.sh`) | daily 01:00 (`docker-volume-backup.timer`) | `/root/backups/docker-volumes`, today and yesterday | `mossy-volumes/<date>`, uploaded by the script |
+
+The VM job runs after `backup.sh` so it never snapshots mossy mid-backup.
+
+- **Uploads only add, B2 expires.** Both uploads are `rclone copy` (never `sync`), so neither host
+  deletes anything in B2. Each bucket has one lifecycle rule: hide a file 14 days after upload,
+  delete it 7 days after hiding. Hidden files only show with *Show file versions* in the B2 web UI
+  or `rclone lsl --b2-versions`, which lists them with a `-v<timestamp>` suffix.
+- **Upload keys can't delete.** Each host's key is limited to its bucket with
+  `listBuckets,listFiles,readFiles,writeFiles`. The web UI's read-write keys include delete, so
+  create keys with the B2 CLI:
+  `b2 key create --bucket <bucket> <name> listBuckets,listFiles,readFiles,writeFiles`.
+  These keys need B2 API v4, which Debian's rclone 1.60 can't use: install rclone from the
+  rclone.org `.deb` and update it with `rclone selfupdate`.
+- **Where the keys live.** pve: remote `b2:` in `/root/.config/rclone/rclone.conf`; the job and the
+  upload unit (`rclone copy /var/lib/vz/dump/ b2:mossy-backups/proxmox …`) are configured on pve,
+  not in this repo. mossy: `b2.secret` (`RCLONE_CONFIG_B2_TYPE=b2`, `RCLONE_CONFIG_B2_ACCOUNT=<key id>`,
+  `RCLONE_CONFIG_B2_KEY=<secret>`), sourced by `backup.sh`.
+- **Retention is per VM, across jobs.** `keep-last=2` also counts manual backups, so a one-off dump
+  pushes out the older daily. Mark a backup *Protected* to keep it outside retention.
+
+Restore:
+
+```bash
+# VM, from the host (or VM → Backup → Restore in the web UI)
+qmrestore /var/lib/vz/dump/<file>.vma.zst <vmid>
+# VM, from B2 (on pve), then restore as above
+rclone copy b2:mossy-backups/proxmox/<file>.vma.zst /var/lib/vz/dump/
+
+# Docker volume and database (on mossy)
+rclone copy b2:mossy-volumes/<date> ./restore/
+docker run --rm -v <volume>:/data -v "$PWD/restore:/backup" alpine tar xzf /backup/<volume>.tar.gz -C /data
+gunzip -c restore/paperless-db.sql.gz | docker exec -i paperless-db-1 psql -U <user> <db>
+```
 
 ### copyparty secrets
 
@@ -132,6 +174,6 @@ clear the Cloud-Init SSH key and convert to a template.
 5. Proxmox firewall on the VM: insert the datacenter security group `dmz` and enable the firewall
    (input DROP) before first boot. The group allows DNS to the gateway, drops the rest of the LAN
    (IPv4 and IPv6 ULA/link-local), and allows SSH in from the Proxmox host only; the internet stays open.
-6. Backups: add the VM to the daily backup job if it holds data (exclude it from the weekly job),
-   or exclude it entirely if it can be rebuilt (like the runner).
+6. Backups: the daily job backs up all guests, so a new VM is included automatically. Add it to the
+   job's exclude list if it holds nothing worth keeping and can be rebuilt (like the runner).
 7. Monitoring: `healthcheck.secret` plus the `docker-check` units (see Monitoring above).
