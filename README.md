@@ -163,9 +163,25 @@ Each internet-facing service gets its own VM, cloned from a Debian 13 cloud-init
 `debian-13-genericcloud-amd64.qcow2` to it, create a VM that imports it as `scsi0`
 (VirtIO SCSI single, guest agent on, firewall on the NIC), add a CloudInit drive and
 serial console, then boot once to install `qemu-guest-agent` and the SSH user CA
-(`/etc/ssh/boran_ca.pub` plus `TrustedUserCAKeys`, no passwords, no root login).
-Run `cloud-init clean --logs --machine-id`, delete `/etc/ssh/ssh_host_*`, shut down,
+(`/etc/ssh/boran_ca.pub` plus `TrustedUserCAKeys`, no passwords, no root login), and set the
+time zone. Run `cloud-init clean --logs --machine-id`, delete `/etc/ssh/ssh_host_*`, shut down,
 clear the Cloud-Init SSH key and convert to a template.
+
+**Updating the template**: a template can't be booted, so change a full clone and swap it in
+under the same ID (9000 stays excluded from backups). On the Proxmox host:
+
+```sh
+qm clone 9000 9001 --name debian13-cloud --full
+qm start 9001
+until qm agent 9001 ping 2>/dev/null; do sleep 2; done
+qm guest exec 9001 -- <command>   # the change, e.g. apt-get, timedatectl
+qm guest exec 9001 -- sh -c 'cloud-init clean --logs --machine-id && rm -f /etc/ssh/ssh_host_*'
+qm shutdown 9001
+qm destroy 9000
+qm clone 9001 9000 --name debian13-cloud --full
+qm template 9000
+qm destroy 9001
+```
 
 **Per VM**:
 
