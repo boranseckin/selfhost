@@ -38,12 +38,20 @@ docker compose -f <service>.yaml up -d
 Secrets (`*.secret`) are gitignored and live next to the compose files on each host.
 systemd units in a host folder are symlinked into `/etc/systemd/system/`, e.g.
 `sudo ln -s ~/selfhost/mossy/walrus-plays.timer /etc/systemd/system/`.
-Shared files such as `cloudflared.yaml` and `watchtower.yaml` are copied into each
-host folder rather than symlinked, so every folder is self-contained.
+Files every host uses unchanged live once in `common/`: `watchtower.yaml` (all hosts),
+`cloudflared.yaml` (internet-facing VMs) and the `docker-check` monitoring. Run the shared
+compose files from the host folder, since `cloudflared.yaml` reads `cloudflared.secret` from
+the current directory:
+
+```bash
+cd ~/selfhost/<host>
+docker compose -f ../common/watchtower.yaml up -d
+docker compose -f ../common/cloudflared.yaml up -d
+```
 
 ### Monitoring
 
-Every host runs `common/docker-check.py` (stdlib-only Python, no copies per host) from the
+Every host runs `common/docker-check.py` (stdlib-only Python) from the
 `docker-check@<host>.timer` template (every 5 min), which pings healthchecks.io: success when all
 containers are running and healthy, failure (with details) when one is stopped, unhealthy,
 was restarted by its restart policy since the last run, or the check itself crashes.

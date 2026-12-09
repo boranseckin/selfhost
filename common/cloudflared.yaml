@@ -12,8 +12,9 @@ services:
       timeout: 5s
       retries: 3
       start_period: 30s
-    env_file: cloudflared.secret
-    # TUNNEL_TOKEN
+    # TUNNEL_TOKEN, from the host folder where compose is run:
+    #   cd ~/selfhost/<host> && docker compose -f ../common/cloudflared.yaml up -d
+    env_file: ${PWD}/cloudflared.secret
     networks:
       - cloudflared
 
