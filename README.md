@@ -25,6 +25,7 @@ Everything runs as VMs on a single Proxmox node.
 | `copyparty` | `copyparty/` | Internet, via its own Cloudflare tunnel | copyparty, cloudflared, watchtower |
 | `runner` | `runner/` | None (outbound only); reaches Forgejo over the tailnet at `git.<tailnet>.ts.net` (`tag:ci`) | forgejo-runner (Docker-in-Docker), watchtower |
 | `aiostreams` | `aiostreams/` | Internet (addon paths only) via its own Cloudflare tunnel; dashboard on the tailnet via `tailscale serve` | aiostreams, cloudflared, watchtower |
+| `forgejo` | `forgejo/` | Internet (`git.boranseckin.com`) via its own Cloudflare tunnel; tailnet service `svc:git` (HTTPS and git SSH) via `tailscale serve --service` | forgejo, postgres, cloudflared, watchtower |
 
 Each host clones this repo and runs the compose files in its own folder:
 
@@ -84,6 +85,25 @@ template and re-register instead.
   `.*manifest\.json$` and `/(stream|catalog|subtitles)/`; everything else returns 404.
 - Dashboard: tailnet only, published by the VM itself (no docktail on dmz VMs):
   `sudo tailscale serve --bg 3000` → `https://aiostreams.<tailnet>.ts.net/dashboard`.
+
+### forgejo
+
+- `forgejo.secret`: `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`. Forgejo's own secrets
+  (`SECRET_KEY`, `INTERNAL_TOKEN`, LFS JWT) and SSH host keys live in the `forgejo_data` volume.
+- `cloudflared.secret`: `TUNNEL_TOKEN=...` for the `forgejo` tunnel (`git.boranseckin.com` →
+  `http://forgejo-server-1:3000`).
+- Tailnet: the VM hosts the Tailscale service `svc:git` itself (git SSH on the service's own address,
+  so it doesn't collide with the VM's sshd on 22). The host is approved by hand in the admin console
+  (Services → git); `tag:dmz` is deliberately not in `autoApprovers`, so other dmz VMs can't host it.
+
+  ```bash
+  sudo tailscale serve --bg --service=svc:git --https=443 http://127.0.0.1:3000
+  sudo tailscale serve --bg --service=svc:git --tcp=22 tcp://127.0.0.1:2222
+  ```
+
+- Backups: the daily whole-VM backup (guest agent freezes the filesystem; Postgres recovers from the
+  snapshot like from a power loss), so no separate database dump.
+- Every host pulls this repo from here, so during a Forgejo outage hosts keep running but can't pull.
 
 ## Internet-facing (dmz) VMs
 
