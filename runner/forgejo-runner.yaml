@@ -20,10 +20,15 @@ services:
     environment:
       DOCKER_HOST: tcp://dind:2375
       TZ: America/Toronto
-    # setup cronjob to run at 01:00 to prune volumes
+    # daily 01:00: remove stopped containers, unused networks, dangling images, build cache and
+    #   anonymous volumes, but keep tagged job images (node, catthehacker) so jobs don't re-pull them
+    # weekly Sunday 02:00: full prune (-a), so old images can't pile up
     entrypoint: >
       sh -c "
-      echo '0 1 * * * DOCKER_HOST=tcp://dind:2375 docker system prune -af --volumes >> /var/log/dind-prune.log 2>&1' > /etc/crontabs/root &&
+      printf '%s\n'
+      '0 1 * * * DOCKER_HOST=tcp://dind:2375 docker system prune -f --volumes >> /var/log/dind-prune.log 2>&1'
+      '0 2 * * 0 DOCKER_HOST=tcp://dind:2375 docker system prune -af --volumes >> /var/log/dind-prune.log 2>&1'
+      > /etc/crontabs/root &&
       crond -f -l 2
       "
     networks:
