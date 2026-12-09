@@ -37,6 +37,10 @@ services:
         condition: service_started
     environment:
       DOCKER_HOST: tcp://dind:2375
+    extra_hosts:
+      # Forgejo's tailnet service (docktail "git"); dmz VMs don't use MagicDNS.
+      # If the service is ever recreated, update the IP (tailscale admin → Services).
+      - "git.dorper-lake.ts.net:100.102.150.224"
     volumes:
       - data:/data
       - ./forgejo-runner.secret:/data/runner-config.yml
