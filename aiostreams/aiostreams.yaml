@@ -1,0 +1,27 @@
+name: aiostreams
+
+services:
+  aiostreams:
+    image: ghcr.io/viren070/aiostreams:latest
+    restart: unless-stopped
+    env_file: aiostreams.secret
+    # BASE_URL
+    # SECRET_KEY
+    # DATABASE_URI
+    # AIOSTREAMS_AUTH
+    # TMDB_ADDON_URL
+    volumes:
+      - data:/app/data
+    ports:
+      # localhost only: `tailscale serve` publishes it (incl. /dashboard) on the tailnet;
+      # the public tunnel only routes the /stremio addon paths
+      - "127.0.0.1:3000:3000"
+    networks:
+      - cloudflared
+
+volumes:
+  data:
+
+networks:
+  cloudflared:
+    external: true

@@ -24,6 +24,7 @@ Everything runs as VMs on a single Proxmox node.
 | `mossy` | `mossy/` | Tailscale (incl. forgejo as `git`: HTTPS and SSH), plus forgejo and aiostreams via its Cloudflare tunnel | everything not listed below |
 | `copyparty` | `copyparty/` | Internet, via its own Cloudflare tunnel | copyparty, cloudflared, watchtower |
 | `runner` | `runner/` | None (outbound only); reaches Forgejo over the tailnet at `git.<tailnet>.ts.net` | forgejo-runner (Docker-in-Docker), watchtower |
+| `aiostreams` | `aiostreams/` | Internet (addon paths only) via its own Cloudflare tunnel; dashboard on the tailnet via `tailscale serve` | aiostreams, cloudflared, watchtower |
 
 Each host clones this repo and runs the compose files in its own folder:
 
@@ -73,6 +74,16 @@ Proxmox emails warnings and errors only (its `warn-matcher`).
 
 The runner VM holds no data worth keeping, so it is excluded from VM backups; rebuild it from the
 template and re-register instead.
+
+### aiostreams
+
+- `aiostreams.secret`: `BASE_URL` (the public URL), `SECRET_KEY`, `DATABASE_URI`, `AIOSTREAMS_AUTH`,
+  `TMDB_ADDON_URL`.
+- `cloudflared.secret`: `TUNNEL_TOKEN=...` for the `aiostreams` tunnel. The tunnel only routes the
+  Stremio addon paths (which carry the per-user uuid and key) to `http://aiostreams:3000`:
+  `.*manifest\.json$` and `/(stream|catalog|subtitles)/`; everything else returns 404.
+- Dashboard: tailnet only, published by the VM itself (no docktail on dmz VMs):
+  `sudo tailscale serve --bg 3000` → `https://aiostreams.<tailnet>.ts.net/dashboard`.
 
 ## Internet-facing (dmz) VMs
 
