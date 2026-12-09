@@ -63,20 +63,13 @@ The VM job runs after `backup.sh` so it never snapshots mossy mid-backup.
 
 - **Uploads only add, B2 expires.** Both uploads are `rclone copy` (never `sync`), so neither host
   deletes anything in B2. Each bucket has one lifecycle rule: hide a file 14 days after upload,
-  delete it 7 days after hiding. Hidden files only show with *Show file versions* in the B2 web UI
-  or `rclone lsl --b2-versions`, which lists them with a `-v<timestamp>` suffix.
+  delete it 7 days after hiding.
 - **Upload keys can't delete.** Each host's key is limited to its bucket with
-  `listBuckets,listFiles,readFiles,writeFiles`. The web UI's read-write keys include delete, so
-  create keys with the B2 CLI:
-  `b2 key create --bucket <bucket> <name> listBuckets,listFiles,readFiles,writeFiles`.
-  These keys need B2 API v4, which Debian's rclone 1.60 can't use: install rclone from the
-  rclone.org `.deb` and update it with `rclone selfupdate`.
+  `listBuckets,listFiles,readFiles,writeFiles`.
 - **Where the keys live.** pve: remote `b2:` in `/root/.config/rclone/rclone.conf`; the job and the
   upload unit (`rclone copy /var/lib/vz/dump/ b2:mossy-backups/proxmox …`) are configured on pve,
   not in this repo. mossy: `b2.secret` (`RCLONE_CONFIG_B2_TYPE=b2`, `RCLONE_CONFIG_B2_ACCOUNT=<key id>`,
   `RCLONE_CONFIG_B2_KEY=<secret>`), sourced by `backup.sh`.
-- **Retention is per VM, across jobs.** `keep-last=2` also counts manual backups, so a one-off dump
-  pushes out the older daily. Mark a backup *Protected* to keep it outside retention.
 
 Restore:
 
@@ -92,7 +85,7 @@ docker run --rm -v <volume>:/data -v "$PWD/restore:/backup" alpine tar xzf /back
 gunzip -c restore/paperless-db.sql.gz | docker exec -i paperless-db-1 psql -U <user> <db>
 ```
 
-### copyparty secrets
+### copyparty
 
 - `cloudflared.secret`: `TUNNEL_TOKEN=...` for the `copyparty` tunnel.
 - `accounts.secret`: copyparty `[accounts]` section, included from `copyparty.conf`.
@@ -102,14 +95,7 @@ gunzip -c restore/paperless-db.sql.gz | docker exec -i paperless-db-1 psql -U <u
   docker run --rm -it copyparty/ac --ah-alg argon2 --ah-salt <ah-salt> --ah-cli
   ```
 
-  ```
-  [accounts]
-    boran: +<hash>
-  ```
-
-  `chmod 600 accounts.secret`; it must be owned by uid 1000 (the container user).
-
-### runner secrets
+### runner
 
 - `forgejo-runner.secret`: the runner's YAML config, mounted as `/data/runner-config.yml`.
   Create the runner in Forgejo (Actions → Runners → Create new runner) and put its uuid and token
@@ -169,7 +155,6 @@ clear the Cloud-Init SSH key and convert to a template.
    tailnet device (including the tailnet DNS resolver, hence `--accept-dns=false`).
    Extra access goes on an additional tag, never on `tag:dmz` itself: the runner also has
    `tag:ci`, the only tag allowed to reach Forgejo's tailnet service (`svc:git`, `tcp:443`).
-   Tags can be added in the admin console (Machines → Edit ACL tags) without re-running `tailscale up`.
 4. A dedicated Cloudflare tunnel for the VM.
 5. Proxmox firewall on the VM: insert the datacenter security group `dmz` and enable the firewall
    (input DROP) before first boot. The group allows DNS to the gateway, drops the rest of the LAN
