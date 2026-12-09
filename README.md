@@ -21,7 +21,7 @@ Everything runs as VMs on a single Proxmox node.
 
 | Host | Folder | Exposure | Runs |
 |---|---|---|---|
-| `mossy` | `mossy/` | Tailscale (incl. forgejo as `git`: HTTPS and SSH), plus forgejo via its Cloudflare tunnel | everything not listed below |
+| `mossy` | `mossy/` | Tailscale only (docktail services); no internet exposure | everything not listed below |
 | `copyparty` | `copyparty/` | Internet, via its own Cloudflare tunnel | copyparty, cloudflared, watchtower |
 | `runner` | `runner/` | None (outbound only); reaches Forgejo over the tailnet at `git.<tailnet>.ts.net` (`tag:ci`) | forgejo-runner (Docker-in-Docker), watchtower |
 | `aiostreams` | `aiostreams/` | Internet (addon paths only) via its own Cloudflare tunnel; dashboard on the tailnet via `tailscale serve` | aiostreams, cloudflared, watchtower |
