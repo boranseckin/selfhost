@@ -39,6 +39,15 @@ systemd units in a host folder are symlinked into `/etc/systemd/system/`, e.g.
 Shared files such as `cloudflared.yaml` and `watchtower.yaml` are copied into each
 host folder rather than symlinked, so every folder is self-contained.
 
+### Monitoring
+
+Every host runs `check.sh` from `docker-check.timer` (every 5 min), which pings healthchecks.io: success when all
+containers are running and healthy, failure (with details) when one is stopped, unhealthy or
+restarting. A missing ping also alerts, so a dead VM or timer is caught. `mossy/backup.sh` pings
+its own check with start, exit status and the log tail. Ping URLs live in each host's
+`healthcheck.secret` (`HC_CONTAINERS_URL=…`, plus `HC_BACKUP_URL=…` on mossy).
+Proxmox emails warnings and errors only (its `warn-matcher`).
+
 ### copyparty secrets
 
 - `cloudflared.secret`: `TUNNEL_TOKEN=...` for the `copyparty` tunnel.

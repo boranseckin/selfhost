@@ -8,6 +8,24 @@ DATE=$(date +%Y-%m-%d)
 DEST="$BACKUP_ROOT/$DATE"
 RETAIN_DAYS=5
 
+# --- healthchecks.io: report start, then success or failure (with the log tail) on exit ---
+# Optional: the backup runs without it; healthchecks.io then alerts on the missing ping.
+HC_BACKUP_URL=""
+# shellcheck source=/dev/null
+[ -f "$SELFHOST_DIR/healthcheck.secret" ] && source "$SELFHOST_DIR/healthcheck.secret"   # HC_BACKUP_URL=https://hc-ping.com/<uuid>
+if [ -n "$HC_BACKUP_URL" ]; then
+  LOG=$(mktemp)
+  exec > >(tee "$LOG") 2>&1
+  report() {
+    rc=$?
+    sleep 1   # let tee flush the last lines
+    tail -c 10000 "$LOG" | curl -fsS -m 10 --retry 3 --data-binary @- "$HC_BACKUP_URL/$rc" > /dev/null || true
+    rm -f "$LOG"
+  }
+  trap report EXIT
+  curl -fsS -m 10 --retry 3 "$HC_BACKUP_URL/start" > /dev/null || true
+fi
+
 mkdir -p $DEST
 
 # --- Pull DB credentials from each project's secret file ---

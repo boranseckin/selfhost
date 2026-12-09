@@ -1,0 +1,9 @@
+[Unit]
+Description=Report container health to healthchecks.io
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/home/boran/selfhost/runner/check.sh
+StateDirectory=docker-check
