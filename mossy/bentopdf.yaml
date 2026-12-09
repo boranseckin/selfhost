@@ -4,6 +4,12 @@ services:
   bentopdf:
     image: ghcr.io/alam00000/bentopdf-simple:latest
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:8080/"]
+      interval: 1m
+      timeout: 5s
+      retries: 3
+      start_period: 30s
     labels:
       docktail.service.enable: true
       docktail.service.name: pdf

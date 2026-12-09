@@ -6,6 +6,12 @@ services:
     privileged: true
     restart: unless-stopped
     command: ['dockerd', '-H', 'tcp://0.0.0.0:2375', '--tls=false', '--log-level', 'warn']
+    healthcheck:
+      test: ["CMD", "docker", "-H", "tcp://localhost:2375", "info"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
     volumes:
       - dind_data:/var/lib/docker
     networks:
@@ -16,7 +22,7 @@ services:
     restart: unless-stopped
     depends_on:
       dind:
-        condition: service_started
+        condition: service_healthy
     environment:
       DOCKER_HOST: tcp://dind:2375
       TZ: America/Toronto
@@ -39,7 +45,7 @@ services:
     restart: unless-stopped
     depends_on:
       dind:
-        condition: service_started
+        condition: service_healthy
     environment:
       DOCKER_HOST: tcp://dind:2375
     extra_hosts:

@@ -6,6 +6,12 @@ services:
     restart: unless-stopped
     volumes:
       - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
     networks:
       - paperless
 
@@ -18,6 +24,12 @@ services:
     # POSTGRES_USER
     # POSTGRES_PASSWORD
     # POSTGRES_DB
+    healthcheck:
+      test: ["CMD-SHELL", 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
     networks:
       - paperless
 
@@ -26,10 +38,14 @@ services:
     user: "1000"
     restart: unless-stopped
     depends_on:
-      - db
-      - broker
-      - gotenberg
-      - tika
+      db:
+        condition: service_healthy
+      broker:
+        condition: service_healthy
+      gotenberg:
+        condition: service_healthy
+      tika:
+        condition: service_healthy
     volumes:
       - data:/usr/src/paperless/data
       - media:/usr/src/paperless/media
@@ -63,12 +79,25 @@ services:
       - "gotenberg"
       - "--chromium-disable-javascript=true"
       - "--chromium-allow-list=file:///tmp/.*"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:3000/health"]
+      interval: 1m
+      timeout: 5s
+      retries: 3
+      start_period: 30s
     networks:
       - paperless
 
   tika:
     image: docker.io/apache/tika:latest
     restart: unless-stopped
+    healthcheck:
+      # image has no curl/wget; check the port with bash
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/localhost/9998"]
+      interval: 1m
+      timeout: 5s
+      retries: 3
+      start_period: 1m
     networks:
       - paperless
 

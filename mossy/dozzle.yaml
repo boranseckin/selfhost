@@ -7,6 +7,12 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - data:/data
+    healthcheck:
+      test: ["CMD", "/dozzle", "healthcheck"]
+      interval: 1m
+      timeout: 5s
+      retries: 3
+      start_period: 30s
     labels:
       docktail.service.enable: true
       docktail.service.name: logs

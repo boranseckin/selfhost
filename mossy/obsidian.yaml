@@ -11,6 +11,13 @@ services:
       driver: "json-file"
       options:
         max-size: "2048m"
+    healthcheck:
+      # /_up requires auth because require_valid_user is on
+      test: ["CMD-SHELL", 'curl -fsS -o /dev/null -u "$${COUCHDB_USER}:$${COUCHDB_PASSWORD}" http://localhost:5984/_up']
+      interval: 1m
+      timeout: 5s
+      retries: 3
+      start_period: 30s
     volumes:
       - data:/opt/couchdb/data
       - etc:/opt/couchdb/etc/local.d

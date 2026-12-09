@@ -4,7 +4,14 @@ services:
   cloudflared:
     image: cloudflare/cloudflared:latest
     restart: unless-stopped
-    command: tunnel --no-autoupdate run
+    # metrics pinned to localhost so the healthcheck knows where to look
+    command: tunnel --no-autoupdate --metrics localhost:20241 run
+    healthcheck:
+      test: ["CMD", "cloudflared", "tunnel", "--metrics", "localhost:20241", "ready"]
+      interval: 1m
+      timeout: 5s
+      retries: 3
+      start_period: 30s
     env_file: cloudflared.secret
     # TUNNEL_TOKEN
     networks:
