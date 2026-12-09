@@ -107,6 +107,29 @@ docker run --rm -v <volume>:/data -v "$PWD/restore:/backup" alpine tar xzf /back
 gunzip -c restore/paperless-db.sql.gz | docker exec -i paperless-db-1 psql -U <user> <db>
 ```
 
+### Firewall
+
+Proxmox firewall, configured in the web UI (`/etc/pve/firewall/cluster.fw`,
+`/etc/pve/nodes/pve/host.fw`, `/etc/pve/firewall/<vmid>.fw`). Tailscale's own iptables chains
+(`ts-input`, `ts-forward`) run before Proxmox's, so tailnet traffic and pve's exit-node forwarding
+are never filtered by these rules.
+
+| Scope | Policy | Allowed in |
+|---|---|---|
+| pve (host) | input DROP | `tailscale0`, UDP 41641 (Tailscale direct), ping, SSH from `192.168.0.0/24` |
+| mossy (101) | input DROP; outbound open (not internet-facing, so no `dmz` group) | SSH from `192.168.0.0/24`, UDP 41641 (Tailscale direct), ping. Services are reached only through docktail on the tailnet, and a stray `ports:` mapping stays closed to the LAN |
+| dmz VMs (102–105) | input DROP, security group `dmz` | SSH from pve (192.168.0.100) only; out: DNS to the router, LAN blocked (see Internet-facing VMs below) |
+
+- **Web UI is tailnet-only.** It is reached through `tailscale serve` on pve
+  (`https://pve.<tailnet>.ts.net` → `localhost:8006`), so 8006, 3128 and 5900–5999 are closed to the
+  LAN. If Tailscale is down: `ssh -L 8006:localhost:8006 root@192.168.0.100`.
+- **The `local_network` alias is set to `192.168.0.100/32`.** Proxmox always adds `local_network` to
+  the `management` ipset (8006, 22, 3128, VNC), and by default that is the detected LAN. A custom
+  `management` ipset does *not* replace it; overriding the alias does.
+- `rpcbind` is masked on pve (no NFS).
+- Wake-on-LAN (`eno1`, `Wake-on: g`) is handled by the NIC while pve is off, so it isn't affected
+  by the firewall.
+
 ### copyparty
 
 - `cloudflared.secret`: `TUNNEL_TOKEN=...` for the `copyparty` tunnel.
