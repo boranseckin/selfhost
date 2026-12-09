@@ -6,7 +6,7 @@ SELFHOST_DIR="$(dirname "$(readlink -f "$0")")"   # the folder this script lives
 BACKUP_ROOT="/root/backups/docker-volumes"
 DATE=$(date +%Y-%m-%d)
 DEST="$BACKUP_ROOT/$DATE"
-RETAIN_DAYS=5
+RETAIN_DAYS=1   # keeps today's and yesterday's archives; older ones live in B2 (bucket lifecycle rule)
 
 # --- healthchecks.io: report start, then success or failure (with the log tail) on exit ---
 # Optional: the backup runs without it; healthchecks.io then alerts on the missing ping.
@@ -25,6 +25,13 @@ if [ -n "$HC_BACKUP_URL" ]; then
   trap report EXIT
   curl -fsS -m 10 --retry 3 "$HC_BACKUP_URL/start" > /dev/null || true
 fi
+
+# --- B2 upload key (no delete rights): defines the rclone remote "b2:" via environment variables ---
+# b2.secret: RCLONE_CONFIG_B2_TYPE=b2, RCLONE_CONFIG_B2_ACCOUNT=<key id>, RCLONE_CONFIG_B2_KEY=<secret>
+set -a
+# shellcheck source=/dev/null
+source "$SELFHOST_DIR/b2.secret"
+set +a
 
 mkdir -p $DEST
 
@@ -70,9 +77,9 @@ for VOL in "${VOLUMES[@]}"; do
     tar czf "/backup/${VOL}.tar.gz" -C /data .
 done
 
-# --- Sync to Backblaze B2 ---
-echo "Syncing to Backblaze B2..."
-rclone sync "$BACKUP_ROOT" backblaze:mossy-backups/docker-volumes \
+# --- Upload today's archives to Backblaze B2 (copy only: B2 expires them, not this script) ---
+echo "Uploading to Backblaze B2..."
+rclone copy "$DEST" "b2:mossy-volumes/$DATE" \
   --fast-list \
   --transfers 8 \
   --stats 5s \
