@@ -1,0 +1,11 @@
+# Instance name = host folder, e.g. docker-check@mossy.service (started by docker-check@mossy.timer).
+[Unit]
+Description=Report container health on %i to healthchecks.io
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/home/boran/selfhost/%i/healthcheck.secret
+ExecStart=/usr/bin/python3 /home/boran/selfhost/common/docker-check.py
+StateDirectory=docker-check

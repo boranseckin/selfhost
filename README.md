@@ -43,9 +43,19 @@ host folder rather than symlinked, so every folder is self-contained.
 
 ### Monitoring
 
-Every host runs `check.sh` from `docker-check.timer` (every 5 min), which pings healthchecks.io: success when all
-containers are running and healthy, failure (with details) when one is stopped, unhealthy or
-restarting. A missing ping also alerts, so a dead VM or timer is caught. `mossy/backup.sh` pings
+Every host runs `common/docker-check.py` (stdlib-only Python, no copies per host) from the
+`docker-check@<host>.timer` template (every 5 min), which pings healthchecks.io: success when all
+containers are running and healthy, failure (with details) when one is stopped, unhealthy,
+was restarted by its restart policy since the last run, or the check itself crashes.
+A missing ping also alerts, so a dead VM or timer is caught. The instance name is the host folder;
+the unit loads that folder's `healthcheck.secret` with `EnvironmentFile=`.
+
+```bash
+sudo ln -s ~/selfhost/common/docker-check@.service ~/selfhost/common/docker-check@.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now docker-check@<host>.timer
+python3 ~/selfhost/common/docker-check.py --dry-run   # print the report without pinging
+``` `mossy/backup.sh` pings
 its own check with start, exit status and the log tail (see Backups below). Ping URLs live in each host's
 `healthcheck.secret` (`HC_CONTAINERS_URL=…`, plus `HC_BACKUP_URL=…` on mossy).
 Proxmox emails warnings and errors only (its `warn-matcher`).
@@ -161,4 +171,4 @@ clear the Cloud-Init SSH key and convert to a template.
    (IPv4 and IPv6 ULA/link-local), and allows SSH in from the Proxmox host only; the internet stays open.
 6. Backups: the daily job backs up all guests, so a new VM is included automatically. Add it to the
    job's exclude list if it holds nothing worth keeping and can be rebuilt (like the runner).
-7. Monitoring: `healthcheck.secret` plus the `docker-check` units (see Monitoring above).
+7. Monitoring: `healthcheck.secret` plus `docker-check@<host>.timer` (see Monitoring above).
