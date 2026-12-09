@@ -1,0 +1,20 @@
+[Unit]
+Description=Rclone backup to Backblaze B2
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=rclone copy /var/lib/vz/dump/ b2:mossy-backups/proxmox \
+  --fast-list --transfers 16 --stats 30s --stats-one-line --log-level INFO
+User=root
+
+# healthchecks.io: a start ping, then success or failure with this run's log.
+# /root/healthcheck.secret holds HC_B2_URL=https://hc-ping.com/<uuid>.
+# Both execs are optional (`=-`).
+EnvironmentFile=-/root/healthcheck.secret
+ExecStartPre=-/usr/bin/curl -fsS -m 10 --retry 3 -o /dev/null ${HC_B2_URL}/start
+ExecStopPost=-/bin/sh -c '\
+  if [ "$$SERVICE_RESULT" = success ]; then status=0; else status=fail; fi; \
+  journalctl _SYSTEMD_INVOCATION_ID=$$INVOCATION_ID -o cat | tail -c 10000 | \
+  curl -fsS -m 10 --retry 3 -o /dev/null --data-binary @- "$$HC_B2_URL/$$status"'

@@ -63,9 +63,12 @@ sudo ln -s ~/selfhost/common/docker-check@.service ~/selfhost/common/docker-chec
 sudo systemctl daemon-reload
 sudo systemctl enable --now docker-check@<host>.timer
 python3 ~/selfhost/common/docker-check.py --dry-run   # print the report without pinging
-``` `mossy/backup.sh` pings
-its own check with start, exit status and the log tail (see Backups below). Ping URLs live in each host's
-`healthcheck.secret` (`HC_CONTAINERS_URL=…`, plus `HC_BACKUP_URL=…` on mossy).
+```
+
+`mossy/backup.sh` pings its own check with start, exit status and the log tail (see Backups
+below), and so does pve's B2 upload (`pve/rclone-b2-backup.service`). Ping URLs live in each
+host's `healthcheck.secret` (`HC_CONTAINERS_URL=…`, plus `HC_BACKUP_URL=…` on mossy and
+`HC_B2_URL=…` in `/root/healthcheck.secret` on pve).
 Proxmox emails warnings and errors only (its `warn-matcher`).
 
 ### Backups
@@ -74,7 +77,7 @@ Two layers, each kept briefly on the host and longer in Backblaze B2:
 
 | What | When | On the host | Offsite (B2) |
 |---|---|---|---|
-| Whole VMs (Proxmox backup job → `local`) | daily 02:00; all guests except 103 (runner) and 9000 (template) | last 2 per VM (`keep-last=2`) | `mossy-backups/proxmox`, uploaded by `rclone-b2-backup.timer` on pve at 04:00 |
+| Whole VMs (Proxmox backup job → `local`) | daily 02:00; all guests except 103 (runner) and 9000 (template) | last 2 per VM (`keep-last=2`) | `mossy-backups/proxmox`, uploaded by `pve/rclone-b2-backup.timer` at 04:00 |
 | mossy Docker volumes and Postgres dumps (`mossy/backup.sh`) | daily 01:00 (`docker-volume-backup.timer`) | `/root/backups/docker-volumes`, today and yesterday | `mossy-volumes/<date>`, uploaded by the script |
 
 The VM job runs after `backup.sh` so it never snapshots mossy mid-backup.
@@ -84,9 +87,10 @@ The VM job runs after `backup.sh` so it never snapshots mossy mid-backup.
   delete it 7 days after hiding.
 - **Upload keys can't delete.** Each host's key is limited to its bucket with
   `listBuckets,listFiles,readFiles,writeFiles`.
-- **Where the keys live.** pve: remote `b2:` in `/root/.config/rclone/rclone.conf`; the job and the
-  upload unit (`rclone copy /var/lib/vz/dump/ b2:mossy-backups/proxmox …`) are configured on pve,
-  not in this repo. mossy: `b2.secret` (`RCLONE_CONFIG_B2_TYPE=b2`, `RCLONE_CONFIG_B2_ACCOUNT=<key id>`,
+- **Where the keys live.** pve: remote `b2:` in `/root/.config/rclone/rclone.conf`. The upload
+  units are kept in `pve/` (pve doesn't clone this repo; they are plain copies of the files in
+  `/etc/systemd/system/` there, so update both together). The backup job itself is configured in
+  the Proxmox web UI (Datacenter → Backup). mossy: `b2.secret` (`RCLONE_CONFIG_B2_TYPE=b2`, `RCLONE_CONFIG_B2_ACCOUNT=<key id>`,
   `RCLONE_CONFIG_B2_KEY=<secret>`), sourced by `backup.sh`.
 
 Restore:
