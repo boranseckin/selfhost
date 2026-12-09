@@ -23,7 +23,7 @@ Everything runs as VMs on a single Proxmox node.
 |---|---|---|---|
 | `mossy` | `mossy/` | Tailscale (incl. forgejo as `git`: HTTPS and SSH), plus forgejo via its Cloudflare tunnel | everything not listed below |
 | `copyparty` | `copyparty/` | Internet, via its own Cloudflare tunnel | copyparty, cloudflared, watchtower |
-| `runner` | `runner/` | None (outbound only); reaches Forgejo over the tailnet at `git.<tailnet>.ts.net` | forgejo-runner (Docker-in-Docker), watchtower |
+| `runner` | `runner/` | None (outbound only); reaches Forgejo over the tailnet at `git.<tailnet>.ts.net` (`tag:ci`) | forgejo-runner (Docker-in-Docker), watchtower |
 | `aiostreams` | `aiostreams/` | Internet (addon paths only) via its own Cloudflare tunnel; dashboard on the tailnet via `tailscale serve` | aiostreams, cloudflared, watchtower |
 
 Each host clones this repo and runs the compose files in its own folder:
@@ -99,11 +99,19 @@ clear the Cloud-Init SSH key and convert to a template.
 
 **Per VM**:
 
-1. Full clone, set memory/disk, static IP in Cloud-Init, start at boot.
+1. Full clone, set memory/disk, static IP in Cloud-Init, start at boot. Keep the ballooning device
+   with minimum = memory: no actual ballooning, but Proxmox then shows the guest's real usage.
 2. Add swap, `unattended-upgrades`, Docker.
 3. Tailscale: `tailscale up --advertise-tags=tag:dmz --accept-dns=false`.
    The tailnet policy gives `tag:dmz` no outbound grants, so it cannot reach any
    tailnet device (including the tailnet DNS resolver, hence `--accept-dns=false`).
+   Extra access goes on an additional tag, never on `tag:dmz` itself: the runner also has
+   `tag:ci`, the only tag allowed to reach Forgejo's tailnet service (`svc:git`, `tcp:443`).
+   Tags can be added in the admin console (Machines → Edit ACL tags) without re-running `tailscale up`.
 4. A dedicated Cloudflare tunnel for the VM.
-5. Proxmox firewall on the VM: input DROP; outbound allowed to DNS on the gateway,
-   dropped to the rest of the LAN, allowed to the internet.
+5. Proxmox firewall on the VM: insert the datacenter security group `dmz` and enable the firewall
+   (input DROP) before first boot. The group allows DNS to the gateway, drops the rest of the LAN
+   (IPv4 and IPv6 ULA/link-local), and allows SSH in from the Proxmox host only; the internet stays open.
+6. Backups: add the VM to the daily backup job if it holds data (exclude it from the weekly job),
+   or exclude it entirely if it can be rebuilt (like the runner).
+7. Monitoring: `healthcheck.secret` plus the `docker-check` units (see Monitoring above).
