@@ -54,7 +54,6 @@ docker exec ezbookkeeping-db-1 pg_dump -U "$EZBOOK_DB_USER" "$EZBOOK_DB_NAME" | 
 
 # --- Volume archives ---
 VOLUMES=(
-  aiostreams_data
   forgejo_data
   obsidian_data
   obsidian_etc
