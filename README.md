@@ -108,7 +108,8 @@ How it fits together:
 
 - **Encryption is client-side.** PVE encrypts every chunk before it reaches PBS, so the HDD and B2
   only ever hold ciphertext; the sync copies chunks without decrypting them.
-- **PVE can't delete backups.** It connects to `localhost` with the API token `pve@pbs!backup`, which
+- **PVE can't delete backups.** It connects to PBS on the same host (see
+  [Names and certificates](#names-and-certificates)) with the API token `pve@pbs!backup`, which
   has `DatastoreBackup` on `hdd` (can't prune) and `DatastoreReader` on `offsite` (read only). The
   PVE storage keeps `keep-all=1`; only PBS's prune jobs delete. Synced snapshots on `offsite` are
   owned by `root@pam`.
@@ -142,6 +143,9 @@ Restore:
   `proxmox-backup-manager datastore create offsite <cache-path> --backend type=s3,client=backblaze,bucket=mossy-pbs --reuse-datastore true --overwrite-in-use true`.
   Recreate the token and ACLs, add the storage in PVE with the key from Bitwarden
   (`--encryption-key <file>`), and restore the VMs. Only one PBS may use an S3 datastore at a time.
+  Until PBS has its Let's Encrypt certificate again, add the storage with `--server localhost` and
+  the self-signed `--fingerprint`; afterwards switch it to the hostname as described in
+  [Names and certificates](#names-and-certificates).
 
 ### Firewall
 
@@ -197,6 +201,14 @@ reachable on the tailnet. Nothing is published in public DNS or opened to the in
   and `/etc/proxmox-backup/proxy.{pem,key}`, and renew automatically (PVE: `pve-daily-update.timer`,
   PBS: its daily update task) when under 30 days remain. The names appear in public Certificate
   Transparency logs.
+- **PVE → PBS storage:** `pbs` and `pbs-offsite` use `server pbs.boranseckin.com` with **no
+  `fingerprint`**, so PVE validates the Let's Encrypt certificate against the system CA store and
+  keeps working across renewals. A pinned fingerprint matches one exact certificate and breaks on
+  every renewal. On pve only, `/etc/hosts` has `127.0.0.1 pbs.boranseckin.com`, so the connection
+  stays local on `:8007` instead of going to the tailnet VIP (pve has no outbound tailnet grants).
+  `server` is fixed in the storage API (`pvesm set` rejects it), so it was changed by editing
+  `/etc/pve/storage.cfg`; the token secret and encryption key live in `/etc/pve/priv/storage/` keyed
+  by storage ID and are unaffected.
 - **No port in the URL:** `tailscale serve` runs in TCP mode, forwarding raw TCP from 443 to the
   backend, so the browser's TLS handshake reaches pveproxy/PBS and gets the Let's Encrypt
   certificate. The HTTPS mode used before ended TLS in tailscaled with the `*.ts.net` certificate.
