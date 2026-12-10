@@ -84,7 +84,8 @@ Backups are monitored with the built-in notification systems of PVE and PBS only
 ### Backups
 
 Proxmox Backup Server (PBS) runs on the pve host itself (`proxmox-backup-server` package, web UI on
-the tailnet at `https://pbs.<tailnet>.ts.net`). It keeps two encrypted, deduplicated copies of
+the tailnet at `https://pbs.boranseckin.com`, see [Names and certificates](#names-and-certificates)).
+It keeps two encrypted, deduplicated copies of
 every VM, which makes three copies in total (3-2-1):
 
 | Copy | Where | Kept |
@@ -155,11 +156,10 @@ are never filtered by these rules.
 | mossy (101) | input DROP; outbound open (not internet-facing, so no `dmz` group) | SSH from `192.168.0.0/24`, UDP 41641 (Tailscale direct), ping. Services are reached only through docktail on the tailnet, and a stray `ports:` mapping stays closed to the LAN |
 | dmz VMs (102–105) | input DROP, security group `dmz` | SSH from pve (192.168.0.100) only; out: DNS to the router, LAN blocked (see Internet-facing VMs below) |
 
-- **Web UI is tailnet-only.** It is reached through `tailscale serve` on pve
-  (`https://pve.<tailnet>.ts.net` → `localhost:8006`), so 8006, 3128 and 5900–5999 are closed to the
+- **Web UI is tailnet-only.** It is reached at `https://pve.boranseckin.com` (see
+  [Names and certificates](#names-and-certificates)), so 8006, 3128 and 5900–5999 are closed to the
   LAN. If Tailscale is down: `ssh -L 8006:localhost:8006 root@192.168.0.100`.
-- **PBS web UI** is the Tailscale Service `svc:pbs` (`https://pbs.<tailnet>.ts.net`), hosted by pve:
-  `tailscale serve --bg --service=svc:pbs --https=443 https+insecure://localhost:8007`
+- **PBS web UI** is the Tailscale Service `svc:pbs` (`https://pbs.boranseckin.com`), hosted by pve
   (auto-approved for `tag:pve`). Port 8007 itself is also reachable on pve's tailnet address by members.
 - **pve is `tag:pve` on the tailnet** with no outbound grants; policy tests ensure servers, dmz and
   ci can't reach it. Because of that it can't reach the tailnet DNS resolver (the Pi), so it runs
@@ -171,6 +171,38 @@ are never filtered by these rules.
 - `rpcbind` is masked on pve (no NFS).
 - Wake-on-LAN (`eno1`, `Wake-on: g`) is handled by the NIC while pve is off, so it isn't affected
   by the firewall.
+
+### Names and certificates
+
+The PVE and PBS web UIs use `boranseckin.com` names with Let's Encrypt certificates, but are only
+reachable on the tailnet. Nothing is published in public DNS or opened to the internet.
+
+| Name | Resolves to (Pi-hole local record) | `tailscale serve` on pve | Backend |
+|---|---|---|---|
+| `pve.boranseckin.com` | `100.67.177.103` (pve's tailnet IP) | `tailscale serve --bg --tcp=443 tcp://localhost:8006` | pveproxy |
+| `pbs.boranseckin.com` | `100.97.78.35` (`svc:pbs` VIP) | `tailscale serve --bg --service=svc:pbs --tcp=443 tcp://localhost:8007` | proxmox-backup-proxy |
+
+- **DNS:** the records are Pi-hole local DNS records. The Pi is the tailnet's global nameserver, so
+  every tailnet device resolves them; off the tailnet the names don't exist. Point them at tailnet
+  IPs, not LAN IPs, because the UIs are closed to the LAN.
+- **Hostname:** pve's FQDN is `pve.boranseckin.com` (`/etc/hosts`, search domain in PVE → System →
+  DNS, postfix `myhostname`). The node name is still `pve`, so `/etc/pve/nodes/pve/` is unchanged.
+  The internal `pve-ssl.pem` (signed by the PVE cluster CA) still says `pve.boranseckin.invalid`;
+  it isn't served to browsers and doesn't matter.
+- **Certificates:** PVE and PBS each use their built-in ACME client (PVE: Datacenter → ACME and
+  pve → System → Certificates; PBS: Certificates → ACME) with a Let's Encrypt account and a
+  Cloudflare DNS-01 plugin (`CF_Token` scoped to Zone → DNS → Edit on `boranseckin.com`, plus
+  `CF_Zone_ID`). DNS-01 proves ownership with a temporary public TXT record, so neither host has to
+  be reachable from the internet. Certificates land in `/etc/pve/nodes/pve/pveproxy-ssl.{pem,key}`
+  and `/etc/proxmox-backup/proxy.{pem,key}`, and renew automatically (PVE: `pve-daily-update.timer`,
+  PBS: its daily update task) when under 30 days remain. The names appear in public Certificate
+  Transparency logs.
+- **No port in the URL:** `tailscale serve` runs in TCP mode, forwarding raw TCP from 443 to the
+  backend, so the browser's TLS handshake reaches pveproxy/PBS and gets the Let's Encrypt
+  certificate. The HTTPS mode used before ended TLS in tailscaled with the `*.ts.net` certificate.
+  As a result, `https://pve.<tailnet>.ts.net` and `https://pbs.<tailnet>.ts.net` now show a
+  certificate mismatch. `https://pve.boranseckin.com:8006` still reaches pveproxy directly (the
+  `svc:pbs` VIP only serves 443).
 
 ### copyparty
 
