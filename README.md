@@ -65,47 +65,82 @@ sudo systemctl enable --now docker-check@<host>.timer
 python3 ~/selfhost/common/docker-check.py --dry-run   # print the report without pinging
 ```
 
-`mossy/backup.sh` pings its own check with start, exit status and the log tail (see Backups
-below), and so does pve's B2 upload (`pve/rclone-b2-backup.service`). Ping URLs live in each
-host's `healthcheck.secret` (`HC_CONTAINERS_URL=…`, plus `HC_BACKUP_URL=…` on mossy and
-`HC_B2_URL=…` in `/root/healthcheck.secret` on pve).
-Proxmox emails warnings and errors only (its `warn-matcher`).
+`mossy/backup.sh` pings its own check with start, exit status and the log tail. Ping URLs live in
+each host's `healthcheck.secret` (`HC_CONTAINERS_URL=…`, plus `HC_BACKUP_URL=…` on mossy).
+
+Backups are monitored with the built-in notification systems of PVE and PBS only (see Backups below):
+
+- **Failures email.** Both PVE and PBS have an SMTP target `smtp-to-root` (Zoho) and a
+  `warn-matcher` (severity warning, error, unknown). Disk health is covered by `smartd`, which mails
+  root; PVE forwards that mail through the same notification system.
+- **Missed runs alert.** Webhook targets `hc-ok` / `hc-fail` ping healthchecks.io with the project
+  ping key (stored as the webhook secret `pingkey`). PVE pings the check `pve-backup` for the 02:00
+  backup job (`type=vzdump`); PBS pings `pbs-{{ fields.type }}-{{ fields.datastore }}`, currently
+  only for the 03:00 B2 sync (`pbs-sync-offsite`). Matchers route `info` to `hc-ok` and
+  `warning`/`error` to `hc-fail`. To watch another PBS job, add a check with the matching slug and
+  add its type to the PBS `hc-*` matchers.
+- Not monitored (accepted): thin pool usage on `local-lvm`.
 
 ### Backups
 
-Two layers, each kept briefly on the host and longer in Backblaze B2:
+Proxmox Backup Server (PBS) runs on the pve host itself (`proxmox-backup-server` package, web UI on
+the tailnet at `https://pbs.<tailnet>.ts.net`). It keeps two encrypted, deduplicated copies of
+every VM, which makes three copies in total (3-2-1):
 
-| What | When | On the host | Offsite (B2) |
-|---|---|---|---|
-| Whole VMs (Proxmox backup job → `local`) | daily 02:00; all guests except 103 (runner) and 9000 (template) | last 2 per VM (`keep-last=2`) | `mossy-backups/proxmox`, uploaded by `pve/rclone-b2-backup.timer` at 04:00 |
-| mossy Docker volumes and Postgres dumps (`mossy/backup.sh`) | daily 01:00 (`docker-volume-backup.timer`) | `/root/backups/docker-volumes`, today and yesterday | `mossy-volumes/<date>`, uploaded by the script |
+| Copy | Where | Kept |
+|---|---|---|
+| Live VM disks | NVMe, thin pool `local-lvm` | — |
+| PBS datastore `hdd` | 1 TB USB HDD on pve (LVM VG `backup`, LV `pbs-local` at `/mnt/datastore/hdd`) | 14 daily |
+| PBS datastore `offsite` | Backblaze B2 bucket `mossy-pbs` (S3 backend; local cache on the HDD, LV `pbs-s3cache` at `/mnt/datastore/s3cache`) | 7 daily, 2 weekly |
 
-The VM job runs after `backup.sh` so it never snapshots mossy mid-backup.
+Nightly schedule:
 
-- **Uploads only add, B2 expires.** Both uploads are `rclone copy` (never `sync`), so neither host
-  deletes anything in B2. Each bucket has one lifecycle rule: hide a file 14 days after upload,
-  delete it 7 days after hiding.
-- **Upload keys can't delete.** Each host's key is limited to its bucket with
-  `listBuckets,listFiles,readFiles,writeFiles`.
-- **Where the keys live.** pve: remote `b2:` in `/root/.config/rclone/rclone.conf`. The upload
-  units are kept in `pve/` (pve doesn't clone this repo; they are plain copies of the files in
-  `/etc/systemd/system/` there, so update both together). The backup job itself is configured in
-  the Proxmox web UI (Datacenter → Backup). mossy: `b2.secret` (`RCLONE_CONFIG_B2_TYPE=b2`, `RCLONE_CONFIG_B2_ACCOUNT=<key id>`,
-  `RCLONE_CONFIG_B2_KEY=<secret>`), sourced by `backup.sh`.
+| Time | Job | Where it's configured |
+|---|---|---|
+| 02:00 | Back up all VMs except 103 (runner) and 9000 (template) to PVE storage `pbs` (= datastore `hdd`), snapshot mode with fleecing on `local-lvm` | PVE: Datacenter → Backup |
+| 03:00 | Sync job `hdd-to-offsite`: copies new snapshots to `offsite` (encrypted only, never removes) | PBS |
+| 04:30 / 04:45 | Prune `hdd` / `offsite` | PBS |
+| 05:00 daily / Sun 05:30 | Garbage collection `hdd` / `offsite` | PBS (datastore options) |
+| Sat 06:00 / monthly | Verify `hdd` / `offsite` | PBS |
+
+How it fits together:
+
+- **Encryption is client-side.** PVE encrypts every chunk before it reaches PBS, so the HDD and B2
+  only ever hold ciphertext; the sync copies chunks without decrypting them.
+- **PVE can't delete backups.** It connects to `localhost` with the API token `pve@pbs!backup`, which
+  has `DatastoreBackup` on `hdd` (can't prune) and `DatastoreReader` on `offsite` (read only). The
+  PVE storage keeps `keep-all=1`; only PBS's prune jobs delete. Synced snapshots on `offsite` are
+  owned by `root@pam`.
+- **The HDD can't silently fall back to the root disk.** Both mounts are in `/etc/fstab` with
+  `nofail`, and the empty mount folders are `chattr +i`. If the drive is missing, writes fail and the
+  job alerts instead of filling `/`.
+- **B2 needs a quirk.** The S3 endpoint `backblaze` (region `ca-east-006`) needs
+  `provider-quirks skip-if-none-match-header`, because B2 rejects conditional writes with 501. The
+  bucket key can delete (PBS garbage-collects), and the bucket keeps deleted versions for 7 days.
+- **PVE storage `pbs-offsite`** points at `offsite` for restores from B2. It is disabled when not
+  needed (`pvesm set pbs-offsite --disable 0` to use it).
+- **Not backed up: pve's host config** (`/etc/pve/storage.cfg`, jobs, notifications, firewall,
+  network, fstab, `/etc/proxmox-backup`). VM configs and per-VM firewall rules are inside every VM
+  backup. The host is rebuilt by hand from this README.
+- `mossy/backup.sh` (Postgres dumps and volume tarballs to the `mossy-volumes` bucket, 01:00) is being
+  retired now that the VM backups cover mossy.
 
 Restore:
 
-```bash
-# VM, from the host (or VM → Backup → Restore in the web UI)
-qmrestore /var/lib/vz/dump/<file>.vma.zst <vmid>
-# VM, from B2 (on pve), then restore as above
-rclone copy b2:mossy-backups/proxmox/<file>.vma.zst /var/lib/vz/dump/
-
-# Docker volume and database (on mossy)
-rclone copy b2:mossy-volumes/<date> ./restore/
-docker run --rm -v <volume>:/data -v "$PWD/restore:/backup" alpine tar xzf /backup/<volume>.tar.gz -C /data
-gunzip -c restore/paperless-db.sql.gz | docker exec -i paperless-db-1 psql -U <user> <db>
-```
+- **One VM:** VM → Backup (storage `pbs`) → Restore, or
+  `qmrestore pbs:backup/vm/<vmid>/<time> <new-vmid> --storage local-lvm --unique 1`. Tick
+  *Live restore* to boot the VM immediately while it restores in the background. To test, move the
+  copy to the isolated bridge `vmbr99` and set `onboot 0` before starting it.
+- **Single files:** storage `pbs` → Backups → File Restore (PVE boots a small helper VM that reads the
+  disk).
+- **From B2:** enable `pbs-offsite` and restore from it the same way.
+- **pve is gone (new hardware or a dead NVMe):** install PVE, add the PBS no-subscription repo,
+  install `proxmox-backup-server`. Then either attach the HDD and re-add datastore `hdd` on
+  `/mnt/datastore/hdd`, or, from B2, recreate the S3 endpoint and the datastore **with the same
+  name**:
+  `proxmox-backup-manager datastore create offsite <cache-path> --backend type=s3,client=backblaze,bucket=mossy-pbs --reuse-datastore true --overwrite-in-use true`.
+  Recreate the token and ACLs, add the storage in PVE with the key from Bitwarden
+  (`--encryption-key <file>`), and restore the VMs. Only one PBS may use an S3 datastore at a time.
 
 ### Firewall
 
@@ -123,6 +158,13 @@ are never filtered by these rules.
 - **Web UI is tailnet-only.** It is reached through `tailscale serve` on pve
   (`https://pve.<tailnet>.ts.net` → `localhost:8006`), so 8006, 3128 and 5900–5999 are closed to the
   LAN. If Tailscale is down: `ssh -L 8006:localhost:8006 root@192.168.0.100`.
+- **PBS web UI** is the Tailscale Service `svc:pbs` (`https://pbs.<tailnet>.ts.net`), hosted by pve:
+  `tailscale serve --bg --service=svc:pbs --https=443 https+insecure://localhost:8007`
+  (auto-approved for `tag:pve`). Port 8007 itself is also reachable on pve's tailnet address by members.
+- **pve is `tag:pve` on the tailnet** with no outbound grants; policy tests ensure servers, dmz and
+  ci can't reach it. Because of that it can't reach the tailnet DNS resolver (the Pi), so it runs
+  `--accept-dns=false` and resolves through Pi-hole (`192.168.0.111`) with the router as fallback
+  (PVE → System → DNS). pve can't resolve `*.ts.net` names, which it doesn't need.
 - **The `local_network` alias is set to `192.168.0.100/32`.** Proxmox always adds `local_network` to
   the `management` ipset (8006, 22, 3128, VNC), and by default that is the detected LAN. A custom
   `management` ipset does *not* replace it; overriding the alias does.
