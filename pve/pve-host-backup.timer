@@ -1,0 +1,10 @@
+# Before the 02:00 VM backup, so the 03:00 B2 sync carries the same night's host backup.
+[Unit]
+Description=Nightly pve host configuration backup
+
+[Timer]
+OnCalendar=*-*-* 01:45:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,32 @@
+# Backs up pve's own configuration.
+[Unit]
+Description=Back up pve host configuration to PBS
+After=proxmox-backup-proxy.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# HC_HOST_BACKUP_URL=https://hc-ping.com/<uuid>
+EnvironmentFile=/root/healthcheck.secret
+
+# Reuse PVE's storage token and encryption key rather than adding new ones: the key copy in
+# Bitwarden then decrypts this backup too, and the token still can't prune (DatastoreBackup on
+# `hdd`). pbs.boranseckin.com is 127.0.0.1 in pve's /etc/hosts, so the connection stays local.
+Environment="PBS_REPOSITORY=pve@pbs!backup@pbs.boranseckin.com:hdd"
+Environment=PBS_PASSWORD_FILE=/etc/pve/priv/storage/pbs.pw
+
+ExecStartPre=-/usr/bin/curl -fsS -m 10 --retry 3 -o /dev/null ${HC_HOST_BACKUP_URL}/start
+
+# All of /etc rather than a hand-picked list: it deduplicates to almost nothing, and a list is how
+# files get missed. pxar doesn't cross mount points and /etc/pve is its own FUSE mount (pmxcfs),
+# so it needs its own archive or etc.pxar would only hold an empty folder.
+ExecStart=/usr/bin/proxmox-backup-client backup \
+    etc.pxar:/etc pve.pxar:/etc/pve root.pxar:/root \
+    --backup-type host --backup-id pve \
+    --keyfile /etc/pve/priv/storage/pbs.enc
+
+# PBS sends no notification when a client-side backup fails, so report the result to
+# healthchecks.io. ExecStopPost also runs when ExecStart fails or is killed.
+ExecStopPost=/bin/sh -c '\
+    if [ "$$SERVICE_RESULT" = success ]; then suffix=""; else suffix=/fail; fi; \
+    curl -fsS -m 10 --retry 3 -o /dev/null "$$HC_HOST_BACKUP_URL$$suffix"'

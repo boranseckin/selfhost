@@ -8,4 +8,6 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
     environment:
       WATCHTOWER_CLEANUP: true
-      WATCHTOWER_SCHEDULE: "0 0 4 * * *"  # 4am daily, after backups
+      # 04:00 daily: after the 02:00 VM backup, so last night's backup holds the
+      # pre-update containers and a bad update can be rolled back from it
+      WATCHTOWER_SCHEDULE: "0 0 4 * * *"

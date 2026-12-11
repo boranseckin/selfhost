@@ -98,6 +98,7 @@ Nightly schedule:
 
 | Time | Job | Where it's configured |
 |---|---|---|
+| 01:45 | Back up pve's own config (`/etc`, `/etc/pve`, `/root`) to datastore `hdd` as `host/pve` | pve: `pve/pve-host-backup.timer` |
 | 02:00 | Back up all VMs except 103 (runner) and 9000 (template) to PVE storage `pbs` (= datastore `hdd`), snapshot mode with fleecing on `local-lvm` | PVE: Datacenter → Backup |
 | 03:00 | Sync job `hdd-to-offsite`: copies new snapshots to `offsite` (encrypted only, never removes) | PBS |
 | 04:30 / 04:45 | Prune `hdd` / `offsite` | PBS |
@@ -121,9 +122,12 @@ How it fits together:
   bucket key can delete (PBS garbage-collects), and the bucket keeps deleted versions for 7 days.
 - **PVE storage `pbs-offsite`** points at `offsite` for restores from B2. It is disabled when not
   needed (`pvesm set pbs-offsite --disable 0` to use it).
-- **Not backed up: pve's host config** (`/etc/pve/storage.cfg`, jobs, notifications, firewall,
-  network, fstab, `/etc/proxmox-backup`). VM configs and per-VM firewall rules are inside every VM
-  backup. The host is rebuilt by hand from this README.
+- **pve's own config is backed up too.** `pve/pve-host-backup.service` runs
+  `proxmox-backup-client` with PVE's storage token and encryption key, so it can't prune either and
+  the key in Bitwarden decrypts it. `/etc/pve` (storage, jobs, notifications, firewall incl. the
+  `dmz` group) is a separate archive because pxar doesn't cross into its FUSE mount. pve doesn't
+  clone this repo: the units are plain copies of `/etc/systemd/system/pve-host-backup.*`, and the
+  ping URL is `HC_HOST_BACKUP_URL` in `/root/healthcheck.secret` (check `pve-host-backup`).
 - `mossy/backup.sh` (Postgres dumps and volume tarballs to the `mossy-volumes` bucket, 01:00) is being
   retired now that the VM backups cover mossy.
 
@@ -136,6 +140,11 @@ Restore:
 - **Single files:** storage `pbs` → Backups → File Restore (PVE boots a small helper VM that reads the
   disk).
 - **From B2:** enable `pbs-offsite` and restore from it the same way.
+- **pve's config:** restore archives into a scratch folder and copy back only what's needed, never
+  over a running system's `/etc`:
+  `proxmox-backup-client restore host/pve/<time> pve.pxar /root/restore/pve --keyfile <key>`
+  (list snapshots with `proxmox-backup-client snapshot list host/pve`; repository and token as in
+  the unit).
 - **pve is gone (new hardware or a dead NVMe):** install PVE, add the PBS no-subscription repo,
   install `proxmox-backup-server`. Then either attach the HDD and re-add datastore `hdd` on
   `/mnt/datastore/hdd`, or, from B2, recreate the S3 endpoint and the datastore **with the same
