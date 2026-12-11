@@ -2,7 +2,7 @@ name: obsidian
 
 services:
   couchdb:
-    image: couchdb:latest
+    image: couchdb:3
     restart: unless-stopped
     env_file: obsidian.secret
     # COUCHDB_USER
