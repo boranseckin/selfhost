@@ -11,6 +11,7 @@
 - [aiostreams](https://github.com/Viren070/AIOStreams)
 - [ezbookkeeping](https://github.com/mayswind/ezbookkeeping)
 - [docktail](https://github.com/marvinvr/docktail)
+- [traefik](https://github.com/traefik/traefik)
 - [cloudflared](https://github.com/cloudflare/cloudflared)
 - [watchtower](https://github.com/containrrr/watchtower)
 - [dozzle](https://github.com/amir20/dozzle)
@@ -21,7 +22,7 @@ Everything runs as VMs on a single Proxmox node.
 
 | Host | Folder | Exposure | Runs |
 |---|---|---|---|
-| `mossy` | `mossy/` | Tailscale only (docktail services); no internet exposure | everything not listed below |
+| `mossy` | `mossy/` | Tailscale only: `*.walle.casa` through traefik (`svc:proxy`, see [traefik](#traefik)); no internet exposure | everything not listed below |
 | `copyparty` | `copyparty/` | Internet, via its own Cloudflare tunnel | copyparty, cloudflared, watchtower |
 | `runner` | `runner/` | None (outbound only); reaches Forgejo over the tailnet at `git.<tailnet>.ts.net` (`tag:ci`) | forgejo-runner (Docker-in-Docker), watchtower |
 | `aiostreams` | `aiostreams/` | Internet (addon paths only) via its own Cloudflare tunnel; dashboard on the tailnet via `tailscale serve` | aiostreams, cloudflared, watchtower |
@@ -189,7 +190,8 @@ are never filtered by these rules.
 ### Names and certificates
 
 The PVE and PBS web UIs use names under `walle.casa`, the domain for home infrastructure, with
-Let's Encrypt certificates, but are only reachable on the tailnet. The names resolve publicly to
+Let's Encrypt certificates, but are only reachable on the tailnet. The apps on mossy use the same
+domain through a reverse proxy, see [traefik](#traefik). The names resolve publicly to
 tailnet IPs, which can't be reached from the internet; nothing is opened to the internet.
 
 | Name | Resolves to | `tailscale serve` on pve | Backend |
@@ -231,6 +233,39 @@ tailnet IPs, which can't be reached from the internet; nothing is opened to the 
   As a result, `https://pve.<tailnet>.ts.net` and `https://pbs.<tailnet>.ts.net` now show a
   certificate mismatch. `https://pve.walle.casa:8006` still reaches pveproxy directly (the
   `svc:pbs` VIP only serves 443).
+
+### traefik
+
+The apps on mossy are reached at `https://<app>.walle.casa` through one reverse proxy,
+`mossy/traefik.yaml`. Like PVE and PBS it is tailnet-only and nothing is opened to the internet.
+
+```
+https://logs.walle.casa
+  → DNS *.walle.casa → svc:proxy VIP
+  → tailscaled on mossy: raw TCP 443 → traefik:443 (docktail labels, no TLS termination)
+  → traefik ends TLS with the *.walle.casa certificate, matches the Host header to a router
+  → plain HTTP to the app container over the `proxy` network
+```
+
+| Name | App | Port |
+|---|---|---|
+| `paperless.walle.casa` | paperless | 8000 |
+| `money.walle.casa` | ezbookkeeping | 8080 |
+| `pdf.walle.casa` | bentopdf | 8080 |
+| `convert.walle.casa` | vert | 80 |
+| `obsidian.walle.casa` | obsidian (CouchDB) | 5984 |
+| `logs.walle.casa` | dozzle | 8080 |
+| `ai.walle.casa` | open-webui | 8080 |
+| `tv.walle.casa` | viniplay | 8998 |
+| `traefik.walle.casa` | traefik dashboard (no auth, tailnet only) | — |
+
+- **DNS:** one Cloudflare A record `*` → the `svc:proxy` VIP (`100.92.38.120`), DNS only. Explicit
+  records (`pve`, `pbs`) take precedence over the wildcard, so new apps need no DNS changes.
+- **Certificate:** one Let's Encrypt certificate for `walle.casa` and `*.walle.casa`, from
+  Traefik's built-in ACME client with Cloudflare DNS-01.
+- **Access:** anyone with a tailnet grant to `svc:proxy` reaches every app behind it, so ACLs can
+  no longer limit access per app. Per-app limits would have to go in Traefik (middlewares).
+- **Only HTTPS:** only port 443 is forwarded; `http://` URLs don't redirect.
 
 ### copyparty
 
