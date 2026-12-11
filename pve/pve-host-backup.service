@@ -13,7 +13,7 @@ EnvironmentFile=/root/healthcheck.secret
 # Bitwarden then decrypts this backup too, and the token still can't prune (DatastoreBackup on
 # `hdd`). pbs.boranseckin.com is 127.0.0.1 in pve's /etc/hosts, so the connection stays local.
 Environment="PBS_REPOSITORY=pve@pbs!backup@pbs.boranseckin.com:hdd"
-Environment=PBS_PASSWORD_FILE=/etc/pve/priv/storage/pbs.pw
+Environment="PBS_PASSWORD_FILE=/etc/pve/priv/storage/pbs.pw"
 
 ExecStartPre=-/usr/bin/curl -fsS -m 10 --retry 3 -o /dev/null ${HC_HOST_BACKUP_URL}/start
 
@@ -25,8 +25,7 @@ ExecStart=/usr/bin/proxmox-backup-client backup \
     --backup-type host --backup-id pve \
     --keyfile /etc/pve/priv/storage/pbs.enc
 
-# PBS sends no notification when a client-side backup fails, so report the result to
-# healthchecks.io. ExecStopPost also runs when ExecStart fails or is killed.
-ExecStopPost=/bin/sh -c '\
-    if [ "$$SERVICE_RESULT" = success ]; then suffix=""; else suffix=/fail; fi; \
-    curl -fsS -m 10 --retry 3 -o /dev/null "$$HC_HOST_BACKUP_URL$$suffix"'
+# Send this run's log (`-I`: latest invocation) and exit status to healthchecks.io; runs even when
+# ExecStart fails. systemd fills in both variables before sh sees the line.
+ExecStopPost=/bin/sh -c 'journalctl -u pve-host-backup -I -o cat | \
+    curl -fsS -m 10 --retry 3 -o /dev/null --data-binary @- ${HC_HOST_BACKUP_URL}/${EXIT_STATUS}'

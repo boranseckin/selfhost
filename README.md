@@ -126,8 +126,9 @@ How it fits together:
   `proxmox-backup-client` with PVE's storage token and encryption key, so it can't prune either and
   the key in Bitwarden decrypts it. `/etc/pve` (storage, jobs, notifications, firewall incl. the
   `dmz` group) is a separate archive because pxar doesn't cross into its FUSE mount. pve doesn't
-  clone this repo: the units are plain copies of `/etc/systemd/system/pve-host-backup.*`, and the
-  ping URL is `HC_HOST_BACKUP_URL` in `/root/healthcheck.secret` (check `pve-host-backup`).
+  clone this repo: the units are plain copies of `/etc/systemd/system/pve-host-backup.*`. It pings
+  the check `pve-host-backup` with the run's log; the URL is `HC_HOST_BACKUP_URL` in
+  `/root/healthcheck.secret`.
 - `mossy/backup.sh` (Postgres dumps and volume tarballs to the `mossy-volumes` bucket, 01:00) is being
   retired now that the VM backups cover mossy.
 
