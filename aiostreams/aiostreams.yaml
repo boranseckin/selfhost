@@ -14,7 +14,7 @@ services:
       - data:/app/data
     ports:
       # localhost only: `tailscale serve` publishes it (incl. /dashboard) on the tailnet;
-      # the public tunnel only routes the /stremio addon paths
+      # the public tunnel only routes the authenticated /stremio/<uuid>/<key>/ addon paths
       - "127.0.0.1:3000:3000"
     networks:
       - cloudflared

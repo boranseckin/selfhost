@@ -250,8 +250,10 @@ template and re-register instead.
 - `aiostreams.secret`: `BASE_URL` (the public URL), `SECRET_KEY`, `DATABASE_URI`, `AIOSTREAMS_AUTH`,
   `TMDB_ADDON_URL`.
 - `cloudflared.secret`: `TUNNEL_TOKEN=...` for the `aiostreams` tunnel. The tunnel only routes the
-  Stremio addon paths (which carry the per-user uuid and key) to `http://aiostreams:3000`:
-  `.*manifest\.json$` and `/(stream|catalog|subtitles)/`; everything else returns 404.
+  authenticated Stremio addon paths (`/stremio/<uuid>/<key>[/v/<variant>]/<resource>`) to
+  `http://aiostreams:3000`; everything else, including `configure`, returns 404. cloudflared doesn't
+  anchor path patterns, so the rule is:
+  `^/stremio/[^/]+/[^/]+(/v/[^/]+)?/(manifest\.json$|(stream|meta|catalog|subtitles)/)`.
 - Dashboard: tailnet only, published by the VM itself (no docktail on dmz VMs):
   `sudo tailscale serve --bg 3000` → `https://aiostreams.<tailnet>.ts.net/dashboard`.
 
