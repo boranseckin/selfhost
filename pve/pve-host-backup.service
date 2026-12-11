@@ -11,8 +11,8 @@ EnvironmentFile=/root/healthcheck.secret
 
 # Reuse PVE's storage token and encryption key rather than adding new ones: the key copy in
 # Bitwarden then decrypts this backup too, and the token still can't prune (DatastoreBackup on
-# `hdd`). pbs.boranseckin.com is 127.0.0.1 in pve's /etc/hosts, so the connection stays local.
-Environment="PBS_REPOSITORY=pve@pbs!backup@pbs.boranseckin.com:hdd"
+# `hdd`). pbs.walle.casa is 127.0.0.1 in pve's /etc/hosts, so the connection stays local.
+Environment="PBS_REPOSITORY=pve@pbs!backup@pbs.walle.casa:hdd"
 Environment="PBS_PASSWORD_FILE=/etc/pve/priv/storage/pbs.pw"
 
 ExecStartPre=-/usr/bin/curl -fsS -m 10 --retry 3 -o /dev/null ${HC_HOST_BACKUP_URL}/start

@@ -84,7 +84,7 @@ Backups are monitored with the built-in notification systems of PVE and PBS only
 ### Backups
 
 Proxmox Backup Server (PBS) runs on the pve host itself (`proxmox-backup-server` package, web UI on
-the tailnet at `https://pbs.boranseckin.com`, see [Names and certificates](#names-and-certificates)).
+the tailnet at `https://pbs.walle.casa`, see [Names and certificates](#names-and-certificates)).
 It keeps two encrypted, deduplicated copies of
 every VM, which makes three copies in total (3-2-1):
 
@@ -170,10 +170,10 @@ are never filtered by these rules.
 | mossy (101) | input DROP; outbound open (not internet-facing, so no `dmz` group) | SSH from `192.168.0.0/24`, UDP 41641 (Tailscale direct), ping. Services are reached only through docktail on the tailnet, and a stray `ports:` mapping stays closed to the LAN |
 | dmz VMs (102–105) | input DROP, security group `dmz` | SSH from pve (192.168.0.100) only; out: DNS to the router, LAN blocked (see Internet-facing VMs below) |
 
-- **Web UI is tailnet-only.** It is reached at `https://pve.boranseckin.com` (see
+- **Web UI is tailnet-only.** It is reached at `https://pve.walle.casa` (see
   [Names and certificates](#names-and-certificates)), so 8006, 3128 and 5900–5999 are closed to the
   LAN. If Tailscale is down: `ssh -L 8006:localhost:8006 root@192.168.0.100`.
-- **PBS web UI** is the Tailscale Service `svc:pbs` (`https://pbs.boranseckin.com`), hosted by pve
+- **PBS web UI** is the Tailscale Service `svc:pbs` (`https://pbs.walle.casa`), hosted by pve
   (auto-approved for `tag:pve`). Port 8007 itself is also reachable on pve's tailnet address by members.
 - **pve is `tag:pve` on the tailnet** with no outbound grants; policy tests ensure servers, dmz and
   ci can't reach it. Because of that it can't reach the tailnet DNS resolver (the Pi), so it runs
@@ -188,33 +188,39 @@ are never filtered by these rules.
 
 ### Names and certificates
 
-The PVE and PBS web UIs use `boranseckin.com` names with Let's Encrypt certificates, but are only
-reachable on the tailnet. Nothing is published in public DNS or opened to the internet.
+The PVE and PBS web UIs use names under `walle.casa`, the domain for home infrastructure, with
+Let's Encrypt certificates, but are only reachable on the tailnet. The names resolve publicly to
+tailnet IPs, which can't be reached from the internet; nothing is opened to the internet.
 
-| Name | Resolves to (Pi-hole local record) | `tailscale serve` on pve | Backend |
+| Name | Resolves to | `tailscale serve` on pve | Backend |
 |---|---|---|---|
-| `pve.boranseckin.com` | `100.67.177.103` (pve's tailnet IP) | `tailscale serve --bg --tcp=443 tcp://localhost:8006` | pveproxy |
-| `pbs.boranseckin.com` | `100.97.78.35` (`svc:pbs` VIP) | `tailscale serve --bg --service=svc:pbs --tcp=443 tcp://localhost:8007` | proxmox-backup-proxy |
+| `pve.walle.casa` | `100.67.177.103` (pve's tailnet IP) | `tailscale serve --bg --tcp=443 tcp://localhost:8006` | pveproxy |
+| `pbs.walle.casa` | `100.97.78.35` (`svc:pbs` VIP) | `tailscale serve --bg --service=svc:pbs --tcp=443 tcp://localhost:8007` | proxmox-backup-proxy |
 
-- **DNS:** the records are Pi-hole local DNS records. The Pi is the tailnet's global nameserver, so
-  every tailnet device resolves them; off the tailnet the names don't exist. Point them at tailnet
-  IPs, not LAN IPs, because the UIs are closed to the LAN.
-- **Hostname:** pve's FQDN is `pve.boranseckin.com` (`/etc/hosts`, search domain in PVE → System →
-  DNS, postfix `myhostname`). The node name is still `pve`, so `/etc/pve/nodes/pve/` is unchanged.
-  The internal `pve-ssl.pem` (signed by the PVE cluster CA) still says `pve.boranseckin.invalid`;
-  it isn't served to browsers and doesn't matter.
+- **DNS:** each name has a public A record in Cloudflare (DNS only, not proxied: Cloudflare can't
+  reach tailnet IPs) and the same Pi-hole local record. The Pi-hole copy keeps the names working
+  when the internet connection is down; the public copy covers devices that don't use the Pi. Point
+  them at tailnet IPs, not LAN IPs, because the UIs are closed to the LAN, and update both copies
+  together.
+- **Hostname:** pve's FQDN is `pve.walle.casa` (`/etc/hosts`, search domain in PVE → System → DNS,
+  postfix `myhostname`). The node name is still `pve`, so `/etc/pve/nodes/pve/` is unchanged. The
+  internal `pve-ssl.pem` (signed by the PVE cluster CA) still says `pve.boranseckin.invalid`; it
+  isn't served to browsers and doesn't matter.
 - **Certificates:** PVE and PBS each use their built-in ACME client (PVE: Datacenter → ACME and
   pve → System → Certificates; PBS: Certificates → ACME) with a Let's Encrypt account and a
-  Cloudflare DNS-01 plugin (`CF_Token` scoped to Zone → DNS → Edit on `boranseckin.com`, plus
-  `CF_Zone_ID`). DNS-01 proves ownership with a temporary public TXT record, so neither host has to
-  be reachable from the internet. Certificates land in `/etc/pve/nodes/pve/pveproxy-ssl.{pem,key}`
-  and `/etc/proxmox-backup/proxy.{pem,key}`, and renew automatically (PVE: `pve-daily-update.timer`,
-  PBS: its daily update task) when under 30 days remain. The names appear in public Certificate
+  Cloudflare DNS-01 plugin (`CF_Token` scoped to Zone → DNS → Edit on `walle.casa` only, plus
+  `CF_Zone_ID`). The separate zone keeps the token, which is stored on pve, away from the public
+  `boranseckin.com` records (`git.`, `www.`). DNS-01 proves ownership with a temporary public TXT
+  record, so neither host has to be reachable from the internet. Certificates land in
+  `/etc/pve/nodes/pve/pveproxy-ssl.{pem,key}` and `/etc/proxmox-backup/proxy.{pem,key}`, and renew
+  automatically (PVE: `pve-daily-update.timer`, PBS: its daily update task) when under 30 days
+  remain. Each host puts all its ACME domains into one certificate, so a domain the token can't
+  validate makes the whole order (and every renewal) fail. The names appear in public Certificate
   Transparency logs.
-- **PVE → PBS storage:** `pbs` and `pbs-offsite` use `server pbs.boranseckin.com` with **no
+- **PVE → PBS storage:** `pbs` and `pbs-offsite` use `server pbs.walle.casa` with **no
   `fingerprint`**, so PVE validates the Let's Encrypt certificate against the system CA store and
   keeps working across renewals. A pinned fingerprint matches one exact certificate and breaks on
-  every renewal. On pve only, `/etc/hosts` has `127.0.0.1 pbs.boranseckin.com`, so the connection
+  every renewal. On pve only, `/etc/hosts` has `127.0.0.1 pbs.walle.casa`, so the connection
   stays local on `:8007` instead of going to the tailnet VIP (pve has no outbound tailnet grants).
   `server` is fixed in the storage API (`pvesm set` rejects it), so it was changed by editing
   `/etc/pve/storage.cfg`; the token secret and encryption key live in `/etc/pve/priv/storage/` keyed
@@ -223,7 +229,7 @@ reachable on the tailnet. Nothing is published in public DNS or opened to the in
   backend, so the browser's TLS handshake reaches pveproxy/PBS and gets the Let's Encrypt
   certificate. The HTTPS mode used before ended TLS in tailscaled with the `*.ts.net` certificate.
   As a result, `https://pve.<tailnet>.ts.net` and `https://pbs.<tailnet>.ts.net` now show a
-  certificate mismatch. `https://pve.boranseckin.com:8006` still reaches pveproxy directly (the
+  certificate mismatch. `https://pve.walle.casa:8006` still reaches pveproxy directly (the
   `svc:pbs` VIP only serves 443).
 
 ### copyparty
