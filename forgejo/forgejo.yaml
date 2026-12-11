@@ -19,7 +19,7 @@ services:
       - FORGEJO____APP_DISPLAY_NAME_FORMAT={APP_NAME}
       - FORGEJO__server__DOMAIN=git.boranseckin.com
       - FORGEJO__server__ROOT_URL=https://git.boranseckin.com
-      - FORGEJO__server__SSH_DOMAIN=git.dorper-lake.ts.net
+      - FORGEJO__server__SSH_DOMAIN=git.walle.casa
       - FORGEJO__server__LANDING_PAGE=/boranseckin
       - FORGEJO__ui_0x2E_meta__AUTHOR=Boran Seckin
       - FORGEJO__ui_0x2E_meta__DESCRIPTION=A personal Git server hosting open-source projects and experiments. Browse repositories, track issues, and explore code.
