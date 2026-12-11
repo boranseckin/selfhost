@@ -65,8 +65,7 @@ sudo systemctl enable --now docker-check@<host>.timer
 python3 ~/selfhost/common/docker-check.py --dry-run   # print the report without pinging
 ```
 
-`mossy/backup.sh` pings its own check with start, exit status and the log tail. Ping URLs live in
-each host's `healthcheck.secret` (`HC_CONTAINERS_URL=…`, plus `HC_BACKUP_URL=…` on mossy).
+The ping URL lives in each host's `healthcheck.secret` (`HC_CONTAINERS_URL=…`).
 
 Backups are monitored with the built-in notification systems of PVE and PBS only (see Backups below):
 
@@ -129,8 +128,9 @@ How it fits together:
   clone this repo: the units are plain copies of `/etc/systemd/system/pve-host-backup.*`. It pings
   the check `pve-host-backup` with the run's log; the URL is `HC_HOST_BACKUP_URL` in
   `/root/healthcheck.secret`.
-- `mossy/backup.sh` (Postgres dumps and volume tarballs to the `mossy-volumes` bucket, 01:00) is being
-  retired now that the VM backups cover mossy.
+- **Databases rely on the VM backup alone** (no separate dumps). The guest agent freezes the guest's
+  filesystems for the snapshot, so Postgres and CouchDB see a clean crash and recover on start;
+  Postgres replays its WAL (`database system was interrupted … redo done`).
 
 Restore:
 
