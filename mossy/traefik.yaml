@@ -1,0 +1,77 @@
+name: traefik
+
+# Reverse proxy for *.walle.casa on the tailnet.
+#
+# Path of a request:
+#   browser -> https://logs.walle.casa (wildcard DNS -> svc:proxy VIP)
+#   -> tailscaled on mossy forwards raw TCP :443 (docktail labels below, no TLS termination)
+#   -> traefik :443 ends TLS with the Let's Encrypt *.walle.casa certificate
+#   -> matches the Host header against router rules (labels on each service)
+#   -> plain HTTP to the container over the shared `proxy` network
+#
+# No host ports are published: tailscaled reaches the container IP directly.
+
+services:
+  traefik:
+    image: traefik:v3
+    restart: unless-stopped
+    command:
+      # --- entrypoints: the ports traefik listens on ---
+      - --entrypoints.websecure.address=:443
+      # every router on websecure gets TLS from resolver `le`, using one wildcard cert
+      - --entrypoints.websecure.http.tls.certresolver=le
+      - --entrypoints.websecure.http.tls.domains[0].main=walle.casa
+      - --entrypoints.websecure.http.tls.domains[0].sans=*.walle.casa
+
+      # --- certificates: ACME DNS-01 through Cloudflare (CF_DNS_API_TOKEN) ---
+      - --certificatesresolvers.le.acme.storage=/acme/acme.json
+      - --certificatesresolvers.le.acme.dnschallenge.provider=cloudflare
+      # check the TXT record on public resolvers, not Pi-hole
+      - --certificatesresolvers.le.acme.dnschallenge.resolvers=1.1.1.1:53,1.0.0.1:53
+      # to test changes without hitting rate limits, add the staging CA:
+      #   --certificatesresolvers.le.acme.caserver=https://acme-staging-v02.api.letsencrypt.org/directory
+
+      # --- providers: where routing config comes from ---
+      # read `traefik.*` labels from containers, but only those with traefik.enable=true
+      - --providers.docker.exposedbydefault=false
+      # reach containers over the shared network
+      - --providers.docker.network=proxy
+
+      # --- dashboard and health ---
+      - --api.dashboard=true
+      - --ping=true
+      - --log.level=INFO
+    env_file: traefik.secret
+    # CF_DNS_API_TOKEN (Zone:Read + DNS:Edit on walle.casa only)
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - acme:/acme
+    healthcheck:
+      test: ["CMD", "traefik", "healthcheck", "--ping"]
+      interval: 1m
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    networks:
+      - proxy
+    labels:
+      # tailnet: svc:proxy, raw TCP 443 -> traefik:443 (TLS passes through to traefik)
+      docktail.service.enable: true
+      docktail.service.name: proxy
+      docktail.service.port: 443
+      docktail.service.protocol: tcp
+      docktail.service.service-port: 443
+      docktail.service.service-protocol: tcp
+      docktail.service.network: proxy
+      # traefik's own dashboard at traefik.walle.casa
+      traefik.enable: true
+      traefik.http.routers.dashboard.rule: Host(`traefik.walle.casa`)
+      traefik.http.routers.dashboard.entrypoints: websecure
+      traefik.http.routers.dashboard.service: api@internal
+
+volumes:
+  acme:
+
+networks:
+  proxy:
+    name: proxy
