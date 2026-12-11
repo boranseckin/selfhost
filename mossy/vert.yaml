@@ -9,3 +9,16 @@ services:
       docktail.service.name: convert
       docktail.service.port: 80
       docktail.service.service-port: 443
+      docktail.service.network: vert_default
+      # convert.walle.casa through traefik
+      traefik.enable: true
+      traefik.http.routers.vert.rule: Host(`convert.walle.casa`)
+      traefik.http.routers.vert.entrypoints: websecure
+      traefik.http.services.vert.loadbalancer.server.port: 80
+    networks:
+      - default
+      - proxy
+
+networks:
+  proxy:
+    external: true

@@ -15,3 +15,16 @@ services:
       docktail.service.name: pdf
       docktail.service.port: 8080
       docktail.service.service-port: 443
+      docktail.service.network: bentopdf_default
+      # pdf.walle.casa through traefik
+      traefik.enable: true
+      traefik.http.routers.bentopdf.rule: Host(`pdf.walle.casa`)
+      traefik.http.routers.bentopdf.entrypoints: websecure
+      traefik.http.services.bentopdf.loadbalancer.server.port: 8080
+    networks:
+      - default
+      - proxy
+
+networks:
+  proxy:
+    external: true

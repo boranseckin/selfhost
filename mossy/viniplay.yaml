@@ -13,6 +13,19 @@ services:
       docktail.service.name: tv
       docktail.service.port: 8998
       docktail.service.service-port: 443
+      docktail.service.network: viniplay_default
+      # tv.walle.casa through traefik
+      traefik.enable: true
+      traefik.http.routers.viniplay.rule: Host(`tv.walle.casa`)
+      traefik.http.routers.viniplay.entrypoints: websecure
+      traefik.http.services.viniplay.loadbalancer.server.port: 8998
+    networks:
+      - default
+      - proxy
 
 volumes:
   viniplay:
+
+networks:
+  proxy:
+    external: true

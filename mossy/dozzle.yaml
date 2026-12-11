@@ -18,6 +18,19 @@ services:
       docktail.service.name: logs
       docktail.service.port: 8080
       docktail.service.service-port: 443
+      docktail.service.network: dozzle_default
+      # logs.walle.casa through traefik
+      traefik.enable: true
+      traefik.http.routers.dozzle.rule: Host(`logs.walle.casa`)
+      traefik.http.routers.dozzle.entrypoints: websecure
+      traefik.http.services.dozzle.loadbalancer.server.port: 8080
+    networks:
+      - default
+      - proxy
 
 volumes:
   data:
+
+networks:
+  proxy:
+    external: true

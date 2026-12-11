@@ -26,7 +26,20 @@ services:
       docktail.service.name: obsidian
       docktail.service.port: 5984
       docktail.service.service-port: 443
+      docktail.service.network: obsidian_default
+      # obsidian.walle.casa through traefik
+      traefik.enable: true
+      traefik.http.routers.obsidian.rule: Host(`obsidian.walle.casa`)
+      traefik.http.routers.obsidian.entrypoints: websecure
+      traefik.http.services.obsidian.loadbalancer.server.port: 5984
+    networks:
+      - default
+      - proxy
 
 volumes:
   data:
   etc:
+
+networks:
+  proxy:
+    external: true

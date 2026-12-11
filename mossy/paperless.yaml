@@ -60,15 +60,25 @@ services:
       PAPERLESS_TIKA_ENABLED: 1
       PAPERLESS_TIKA_GOTENBERG_ENDPOINT: http://gotenberg:3000
       PAPERLESS_TIKA_ENDPOINT: http://tika:9998
-      PAPERLESS_URL: "https://paperless.dorper-lake.ts.net"
+      PAPERLESS_URL: "https://paperless.walle.casa"
+      # PAPERLESS_URL alone would only allow the new name; keep the ts.net name working
+      PAPERLESS_ALLOWED_HOSTS: "paperless.walle.casa,paperless.dorper-lake.ts.net"
+      PAPERLESS_CSRF_TRUSTED_ORIGINS: "https://paperless.walle.casa,https://paperless.dorper-lake.ts.net"
       PAPERLESS_CONSUMER_RECURSIVE: true
     networks:
       - paperless
+      - proxy
     labels:
       docktail.service.enable: true
       docktail.service.name: paperless
       docktail.service.port: 8000
       docktail.service.service-port: 443
+      docktail.service.network: paperless
+      # paperless.walle.casa through traefik
+      traefik.enable: true
+      traefik.http.routers.paperless.rule: Host(`paperless.walle.casa`)
+      traefik.http.routers.paperless.entrypoints: websecure
+      traefik.http.services.paperless.loadbalancer.server.port: 8000
 
   gotenberg:
     image: docker.io/gotenberg/gotenberg:8.20
@@ -110,3 +120,5 @@ volumes:
 networks:
   paperless:
     name: paperless
+  proxy:
+    external: true

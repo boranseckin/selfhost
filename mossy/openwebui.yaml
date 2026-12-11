@@ -13,6 +13,19 @@ services:
       docktail.service.name: ai
       docktail.service.port: 8080
       docktail.service.service-port: 443
+      docktail.service.network: open-webui_default
+      # ai.walle.casa through traefik
+      traefik.enable: true
+      traefik.http.routers.open-webui.rule: Host(`ai.walle.casa`)
+      traefik.http.routers.open-webui.entrypoints: websecure
+      traefik.http.services.open-webui.loadbalancer.server.port: 8080
+    networks:
+      - default
+      - proxy
 
 volumes:
   open-webui:
+
+networks:
+  proxy:
+    external: true

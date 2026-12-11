@@ -19,6 +19,15 @@ services:
       docktail.service.name: money
       docktail.service.port: 8080
       docktail.service.service-port: 443
+      docktail.service.network: ezbookkeeping_default
+      # money.walle.casa through traefik
+      traefik.enable: true
+      traefik.http.routers.ezbookkeeping.rule: Host(`money.walle.casa`)
+      traefik.http.routers.ezbookkeeping.entrypoints: websecure
+      traefik.http.services.ezbookkeeping.loadbalancer.server.port: 8080
+    networks:
+      - default
+      - proxy
 
   db:
     image: docker.io/library/postgres:17
@@ -38,3 +47,7 @@ services:
 
 volumes:
   pgdata:
+
+networks:
+  proxy:
+    external: true
