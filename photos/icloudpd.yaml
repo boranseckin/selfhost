@@ -11,6 +11,8 @@ services:
       TZ: America/Toronto
     # sh -c so the Apple ID comes from icloudpd.secret instead of this file.
     # Password and 2FA code are typed into the web UI, never stored on disk.
+    # --ignore-indexing-state: iCloud's indexing check on this account always answers FAILED
+    # (missing CPLContainerRelation index, icloudpd #1387); it can't be combined with --auto-delete.
     entrypoint:
       - /bin/sh
       - -c
@@ -19,7 +21,7 @@ services:
         --username "$$APPLE_ID"
         --directory /data
         --cookie-directory /config
-        --auto-delete
+        --ignore-indexing-state
         --password-provider webui
         --mfa-provider webui
         --webui-api
