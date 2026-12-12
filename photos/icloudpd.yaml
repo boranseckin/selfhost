@@ -1,0 +1,43 @@
+name: icloudpd
+
+services:
+  icloudpd:
+    image: icloudpd/icloudpd:latest
+    restart: unless-stopped
+    env_file: icloudpd.secret
+    # APPLE_ID
+    environment:
+      # folder dates (YYYY/MM/DD) follow this zone
+      TZ: America/Toronto
+    # sh -c so the Apple ID comes from icloudpd.secret instead of this file.
+    # Password and 2FA code are typed into the web UI, never stored on disk.
+    entrypoint:
+      - /bin/sh
+      - -c
+      - >-
+        exec /app/icloudpd
+        --username "$$APPLE_ID"
+        --directory /data
+        --cookie-directory /config
+        --auto-delete
+        --password-provider webui
+        --mfa-provider webui
+        --webui-api
+        --watch-with-interval 21600
+        --no-progress-bar
+    volumes:
+      - /srv/photos/icloud:/data
+      - config:/config
+    ports:
+      - "127.0.0.1:8080:8080"
+    healthcheck:
+      # unhealthy while icloudpd waits for a password or 2FA code, so docker-check
+      # alerts through healthchecks.io when the Apple session expires (~every 2 months)
+      test: ["CMD-SHELL", "s=$$(wget -qO- 127.0.0.1:8080/api/status) && ! echo \"$$s\" | grep -q '\"state\": *\"need_'"]
+      interval: 5m
+      timeout: 5s
+      retries: 2
+      start_period: 1m
+
+volumes:
+  config:
