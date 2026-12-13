@@ -15,6 +15,7 @@
 - [cloudflared](https://github.com/cloudflare/cloudflared)
 - [watchtower](https://github.com/containrrr/watchtower)
 - [dozzle](https://github.com/amir20/dozzle)
+- [icloudpd](https://github.com/icloud-photos-downloader/icloud_photos_downloader)
 
 ## Hosts
 
@@ -27,6 +28,7 @@ Everything runs as VMs on a single Proxmox node.
 | `runner` | `runner/` | None (outbound only); reaches Forgejo over the tailnet at `git.<tailnet>.ts.net` (`tag:ci`) | forgejo-runner (Docker-in-Docker), watchtower |
 | `aiostreams` | `aiostreams/` | Internet (addon paths only) via its own Cloudflare tunnel; dashboard on the tailnet via `tailscale serve` | aiostreams, cloudflared, watchtower |
 | `forgejo` | `forgejo/` | Internet (`git.boranseckin.com`) via its own Cloudflare tunnel; tailnet service `svc:git` (HTTPS and git SSH) via `tailscale serve --service` | forgejo, postgres, cloudflared, watchtower |
+| `photos` | `photos/` | None (outbound to iCloud only); web UI on the tailnet via `tailscale serve` | icloudpd, watchtower |
 
 Each host clones this repo and runs the compose files in its own folder:
 
@@ -90,7 +92,7 @@ every VM, which makes three copies in total (3-2-1):
 
 | Copy | Where | Kept |
 |---|---|---|
-| Live VM disks | NVMe, thin pool `local-lvm` | — |
+| Live VM disks | NVMe, thin pool `local-lvm`; the `photos` data disk is on the HDD (PVE storage `hdd-lvm`, see [photos](#photos)) | — |
 | PBS datastore `hdd` | 1 TB USB HDD on pve (LVM VG `backup`, LV `pbs-local` at `/mnt/datastore/hdd`) | 14 daily |
 | PBS datastore `offsite` | Backblaze B2 bucket `mossy-pbs` (S3 backend; local cache on the HDD, LV `pbs-s3cache` at `/mnt/datastore/s3cache`) | 7 daily, 2 weekly |
 
@@ -316,6 +318,51 @@ template and re-register instead.
 - Backups: the daily whole-VM backup (guest agent freezes the filesystem; Postgres recovers from the
   snapshot like from a power loss), so no separate database dump.
 - Every host pulls this repo from here, so during a Forgejo outage hosts keep running but can't pull.
+
+### photos
+
+Backup of the personal iCloud Photos library (iCloud stays the primary copy).
+
+- `icloudpd.secret`: `APPLE_ID=...`. The Apple ID password is never stored: it and the 2FA code are
+  typed into icloudpd's web UI. Use the real password; app-specific passwords always fail (503) and
+  can make the next attempts fail too.
+- **Data disk:** 200G on PVE storage `hdd-lvm` (LVM on the HDD's VG `backup`, next to the PBS LVs;
+  PVE only manages its own `vm-*` volumes there), ext4 labelled `photos`, mounted at `/srv/photos`
+  (`LABEL=photos /srv/photos ext4 defaults,nofail 0 2`). Downloads go to `/srv/photos/icloud/YYYY/MM/DD`
+  (dates in America/Toronto).
+- **Zero-fill new space before backing it up:** `hdd-lvm` is thick LVM on a spinning disk, so a new
+  (or grown) volume still holds whatever the HDD had there before, and discard does nothing.
+  PBS backs up the whole block device, so that old data gets backed up and uploaded to B2
+  (the first backup here was ~196 GiB for ~84 GiB of photos). Stop icloudpd, then
+  `sudo dd if=/dev/zero of=/srv/photos/zero.fill bs=4M status=progress` (ends with "No space left on
+  device"), `sudo sync && sudo rm /srv/photos/zero.fill`, and start icloudpd again. Zeros dedupe away.
+  If snapshots with the old data already exist, delete them on `hdd` before the next sync.
+- **Sign-in:** the web UI listens on localhost only and has no login. The session lives in the
+  `icloudpd_config` volume, so restarts and Watchtower updates don't need a new sign-in. Apple
+  expires it about every 2 months; the healthcheck then turns unhealthy (status API reports
+  `need_password`/`need_mfa`) and docker-check alerts. Sign in again in the web UI.
+- **Runs:** every 6 hours (`--watch-with-interval`, counted from the start of the container).
+  **Resume** in the web UI starts a run immediately. Downloads are written as `*.part` and renamed
+  when complete, and the guest agent freezes the filesystem for the VM backup, so a run overlapping
+  the 02:00 backup only means the newest files land in the next night's backup.
+- **Copy mode, no `--auto-delete`:** iCloud's indexing check on this account always answers FAILED
+  (`No index with requested name: CPLContainerRelation…`, icloudpd
+  [#1387](https://github.com/icloud-photos-downloader/icloud_photos_downloader/issues/1387)), which
+  is on Apple's side. The listing doesn't use that index and is complete, so `--ignore-indexing-state`
+  is needed on every run, and icloudpd refuses to combine it with `--auto-delete`. Photos deleted in
+  iCloud stay here until removed by hand.
+- **Personal library only** (`PrimarySync`). Not downloaded: shared albums, Shared with You items,
+  and shared collections.
+- **Failed downloads don't alert.** Expired download links (`410 Gone`) fail single files, and the
+  run still ends with "All photos and videos … have been downloaded" and stays healthy. The next run
+  retries anything missing; check `docker logs icloudpd-icloudpd-1 | grep ERROR` after big changes.
+- **Backups:** the nightly VM backup includes the data disk. Its PBS copy is on the same HDD as the
+  data, so B2 (`offsite`) is the only copy off that disk. Nightly backups only read blocks changed
+  since the last one (dirty bitmap). A VM or host restart drops the bitmap, so the next backup reads
+  the whole 200G disk (~40 min on the HDD) but still stores and uploads only new chunks.
+  Discard is off on the data disk (`scsi1`): it frees nothing on thick LVM, and with it on, the
+  guest's weekly `fstrim` (Mondays ~00:30) marks all free space dirty so Monday's backup re-reads it.
+  The OS disk keeps discard, since trimming returns space to the thin pool.
 
 ## Internet-facing (dmz) VMs
 
