@@ -53,6 +53,14 @@ docker compose -f ../common/watchtower.yaml up -d
 docker compose -f ../common/cloudflared.yaml up -d
 ```
 
+### Container logs
+
+Every host has `common/daemon.json` as `/etc/docker/daemon.json`: Docker's `local` log driver,
+compressed and rotated at 5 × 20 MB per container. Docker's default (`json-file`, no limit) grows
+forever. New VMs get it from the template (see [Internet-facing (dmz) VMs](#internet-facing-dmz-vms));
+Docker's packages don't ship a `daemon.json`, so installing Docker later keeps it. It only applies to
+containers created after the daemon (re)starts.
+
 ### Monitoring
 
 Every host runs `common/docker-check.py` (stdlib-only Python) from the
@@ -395,9 +403,10 @@ Each internet-facing service gets its own VM, cloned from a Debian 13 cloud-init
 `debian-13-genericcloud-amd64.qcow2` to it, create a VM that imports it as `scsi0`
 (VirtIO SCSI single, guest agent on, firewall on the NIC), add a CloudInit drive and
 serial console, then boot once to install `qemu-guest-agent` and the SSH user CA
-(`/etc/ssh/boran_ca.pub` plus `TrustedUserCAKeys`, no passwords, no root login), and set the
-time zone. Run `cloud-init clean --logs --machine-id`, delete `/etc/ssh/ssh_host_*`, shut down,
-clear the Cloud-Init SSH key and convert to a template.
+(`/etc/ssh/boran_ca.pub` plus `TrustedUserCAKeys`, no passwords, no root login), set the
+time zone, and add Docker's log limit as `/etc/docker/daemon.json` (copy of `common/daemon.json`).
+Run `cloud-init clean --logs --machine-id`, delete `/etc/ssh/ssh_host_*`, shut down, clear the
+Cloud-Init SSH key and convert to a template.
 
 **Updating the template**: a template can't be booted, so change a full clone and swap it in
 under the same ID (9000 stays excluded from backups). On the Proxmox host:

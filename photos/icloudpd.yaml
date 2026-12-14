@@ -27,6 +27,7 @@ services:
         --webui-api
         --watch-with-interval 21600
         --no-progress-bar
+        --log-level info
     volumes:
       - /srv/photos/icloud:/data
       - config:/config

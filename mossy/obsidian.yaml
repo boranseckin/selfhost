@@ -7,10 +7,6 @@ services:
     env_file: obsidian.secret
     # COUCHDB_USER
     # COUCHDB_PASSWORD
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "2048m"
     healthcheck:
       # /_up requires auth because require_valid_user is on
       test: ["CMD-SHELL", 'curl -fsS -o /dev/null -u "$${COUCHDB_USER}:$${COUCHDB_PASSWORD}" http://localhost:5984/_up']
