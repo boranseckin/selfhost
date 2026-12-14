@@ -17,6 +17,8 @@ services:
       - /srv/photos/immich:/data
       # icloudpd's downloads as a read-only external library (import path /mnt/icloud)
       - /srv/photos/icloud:/mnt/icloud:ro
+      # old photos not in iCloud, a second external library (import path /mnt/archive)
+      - /srv/photos/archive:/mnt/archive:ro
       - /etc/localtime:/etc/localtime:ro
     ports:
       - "127.0.0.1:2283:2283"
