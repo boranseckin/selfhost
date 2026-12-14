@@ -16,6 +16,7 @@
 - [watchtower](https://github.com/containrrr/watchtower)
 - [dozzle](https://github.com/amir20/dozzle)
 - [icloudpd](https://github.com/icloud-photos-downloader/icloud_photos_downloader)
+- [immich](https://github.com/immich-app/immich)
 
 ## Hosts
 
@@ -28,7 +29,7 @@ Everything runs as VMs on a single Proxmox node.
 | `runner` | `runner/` | None (outbound only); reaches Forgejo over the tailnet at `git.<tailnet>.ts.net` (`tag:ci`) | forgejo-runner (Docker-in-Docker), watchtower |
 | `aiostreams` | `aiostreams/` | Internet (addon paths only) via its own Cloudflare tunnel; dashboard on the tailnet via `tailscale serve` | aiostreams, cloudflared, watchtower |
 | `forgejo` | `forgejo/` | Internet (`git.boranseckin.com`) via its own Cloudflare tunnel; tailnet service `svc:git` (HTTPS and git SSH) via `tailscale serve --service` | forgejo, postgres, cloudflared, watchtower |
-| `photos` | `photos/` | None (outbound to iCloud only); web UI on the tailnet via `tailscale serve` | icloudpd, watchtower |
+| `photos` | `photos/` | None (outbound to iCloud only); icloudpd UI via `tailscale serve`, Immich as tailnet service `svc:immich` | icloudpd, immich, watchtower |
 
 Each host clones this repo and runs the compose files in its own folder:
 
@@ -341,6 +342,8 @@ Backup of the personal iCloud Photos library (iCloud stays the primary copy).
   `icloudpd_config` volume, so restarts and Watchtower updates don't need a new sign-in. Apple
   expires it about every 2 months; the healthcheck then turns unhealthy (status API reports
   `need_password`/`need_mfa`) and docker-check alerts. Sign in again in the web UI.
+- **Browsing:** `sudo tailscale serve --bg --set-path /files /srv/photos/icloud` serves the folder
+  read-only at `https://photos.<tailnet>.ts.net/files/` (Safari shows HEIC/MOV).
 - **Runs:** every 6 hours (`--watch-with-interval`, counted from the start of the container).
   **Resume** in the web UI starts a run immediately. Downloads are written as `*.part` and renamed
   when complete, and the guest agent freezes the filesystem for the VM backup, so a run overlapping
@@ -363,6 +366,26 @@ Backup of the personal iCloud Photos library (iCloud stays the primary copy).
   Discard is off on the data disk (`scsi1`): it frees nothing on thick LVM, and with it on, the
   guest's weekly `fstrim` (Mondays ~00:30) marks all free space dirty so Monday's backup re-reads it.
   The OS disk keeps discard, since trimming returns space to the thin pool.
+
+**Immich** (`immich.yaml`) shows icloudpd's folder as a photo library; icloudpd stays the only
+downloader (Immich can't pull from iCloud, and the phones only hold thumbnails).
+
+- `immich.secret`: `DB_PASSWORD` and `POSTGRES_PASSWORD`, same value, `A-Za-z0-9` only
+  (`openssl rand -hex 24`).
+- **Storage:** `/srv/photos/icloud` is mounted read-only at `/mnt/icloud` and added as an external
+  library (Administration → External Libraries, import path `/mnt/icloud`, rescanned daily).
+  Deleting in Immich never touches the files. Immich's own files (thumbnails ~2.5G, motion-photo
+  clips, DB dumps) are in `/srv/photos/immich` on the HDD; Postgres is the `immich_pgdata` volume on
+  the NVMe disk.
+- **Access:** `https://immich.<tailnet>.ts.net`, the Tailscale service `svc:immich`.
+- **No machine learning** (no faces or smart search) to fit in RAM; the ML container is left out
+  and `IMMICH_MACHINE_LEARNING_ENABLED=false`.
+- **Settings that matter** (stored in the database, not in this repo): Job Settings concurrency
+  thumbnails 1, metadata 2, video 1 (defaults pushed the 2.5 GB VM into swap during the first scan,
+  which then took ~2 h); Video Transcoding policy **Don't transcode** (iPhone videos are HDR HEVC,
+  which Immich always transcodes otherwise; Apple devices play the originals).
+- **Updates:** Watchtower follows `immich-server:v3`. The `valkey` and `postgres` images are pinned
+  by digest as in Immich's release compose file; update them by hand when a release changes them.
 
 ## Internet-facing (dmz) VMs
 
