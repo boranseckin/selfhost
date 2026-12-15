@@ -1,0 +1,31 @@
+name: uptime-kuma
+
+services:
+  uptime-kuma:
+    image: louislam/uptime-kuma:2
+    restart: unless-stopped
+    volumes:
+      # SQLite database: monitors, settings and history
+      - data:/app/data
+    # the image ships its own HEALTHCHECK
+    labels:
+      docktail.service.enable: true
+      docktail.service.name: uptime
+      docktail.service.port: 3001
+      docktail.service.service-port: 443
+      docktail.service.network: uptime-kuma_default
+      # uptime.walle.casa through traefik
+      traefik.enable: true
+      traefik.http.routers.uptime-kuma.rule: Host(`uptime.walle.casa`)
+      traefik.http.routers.uptime-kuma.entrypoints: websecure
+      traefik.http.services.uptime-kuma.loadbalancer.server.port: 3001
+    networks:
+      - default
+      - proxy
+
+volumes:
+  data:
+
+networks:
+  proxy:
+    external: true
