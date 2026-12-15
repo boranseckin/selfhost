@@ -268,6 +268,7 @@ https://logs.walle.casa
 | `logs.walle.casa` | dozzle | 8080 |
 | `ai.walle.casa` | open-webui | 8080 |
 | `tv.walle.casa` | viniplay | 8998 |
+| `uptime.walle.casa` | uptime-kuma (internet/LAN/DNS monitoring) | 3001 |
 | `traefik.walle.casa` | traefik dashboard (no auth, tailnet only) | — |
 
 - **DNS:** one Cloudflare A record `*` → the `svc:proxy` VIP (`100.92.38.120`), DNS only. Explicit
@@ -385,6 +386,13 @@ downloader (Immich can't pull from iCloud, and the phones only hold thumbnails).
   Deleting in Immich never touches the files. Immich's own files (thumbnails ~2.5G, motion-photo
   clips, DB dumps) are in `/srv/photos/immich` on the HDD; Postgres is the `immich_pgdata` volume on
   the NVMe disk.
+- **Archive:** old photos that are deliberately not in iCloud (3.8 GB, 2001–2019) live only in
+  `/srv/photos/archive` (root-owned, never changes), mounted read-only at `/mnt/archive`
+  as a second external library. Its only other copies are the PBS backups (HDD and B2).
+- **Dates come from the file's EXIF**, not from Apple Photos: Photos' "Adjust Date and Time" only
+  changes its own database, so a camera with an unset clock shows up as 1980 here. Fix the file
+  itself (osxphotos `export --exiftool`, re-import, delete the old one). Immich also takes the zone
+  from Canon's maker-note `TimeZone` (`+00:00` on an unset camera), so such photos can be a few hours off.
 - **Access:** `https://immich.<tailnet>.ts.net`, the Tailscale service `svc:immich`.
 - **No machine learning** (no faces or smart search) to fit in RAM; the ML container is left out
   and `IMMICH_MACHINE_LEARNING_ENABLED=false`.
