@@ -110,7 +110,7 @@ Nightly schedule:
 | Time | Job | Where it's configured |
 |---|---|---|
 | 01:45 | Back up pve's own config (`/etc`, `/etc/pve`, `/root`) to datastore `hdd` as `host/pve` | pve: `pve/pve-host-backup.timer` |
-| 02:00 | Back up all VMs except 103 (runner) and 9000 (template) to PVE storage `pbs` (= datastore `hdd`), snapshot mode with fleecing on `local-lvm` | PVE: Datacenter → Backup |
+| 02:00 | Back up all VMs except 103 (runner), including the 9000 template, to PVE storage `pbs` (= datastore `hdd`), snapshot mode with fleecing on `local-lvm` | PVE: Datacenter → Backup |
 | 03:00 | Sync job `hdd-to-offsite`: copies new snapshots to `offsite` (encrypted only, never removes) | PBS |
 | 04:30 / 04:45 | Prune `hdd` / `offsite` | PBS |
 | 05:00 daily / Sun 05:30 | Garbage collection `hdd` / `offsite` | PBS (datastore options) |
@@ -417,7 +417,8 @@ Run `cloud-init clean --logs --machine-id`, delete `/etc/ssh/ssh_host_*`, shut d
 Cloud-Init SSH key and convert to a template.
 
 **Updating the template**: a template can't be booted, so change a full clone and swap it in
-under the same ID (9000 stays excluded from backups). On the Proxmox host:
+under the same ID, so the nightly backup keeps adding to the same `vm/9000` group. On the
+Proxmox host:
 
 ```sh
 qm clone 9000 9001 --name debian13-cloud --full
