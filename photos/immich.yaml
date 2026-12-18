@@ -11,7 +11,7 @@ services:
       TZ: America/Toronto
       DB_USERNAME: postgres
       DB_DATABASE_NAME: immich
-      IMMICH_MACHINE_LEARNING_ENABLED: "false"
+      IMMICH_CONFIG_MACHINE_LEARNING_ENABLED: "false"
     volumes:
       # Immich's own files: thumbnails, transcoded videos, uploads from the app, DB dumps
       - /srv/photos/immich:/data
