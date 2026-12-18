@@ -448,3 +448,7 @@ qm destroy 9001
 6. Backups: the daily job backs up all guests, so a new VM is included automatically. Add it to the
    job's exclude list if it holds nothing worth keeping and can be rebuilt (like the runner).
 7. Monitoring: `healthcheck.secret` plus `docker-check@<host>.timer` (see Monitoring above).
+8. Disable cloud-init once the VM is set up: `sudo touch /etc/cloud/cloud-init.disabled`.
+   Proxmox derives the instance-id from the generated Cloud-Init drive, so a `qemu-server`
+   upgrade or a Cloud-Init edit changes it; cloud-init then treats the VM as new and regenerates
+   its SSH host keys.
