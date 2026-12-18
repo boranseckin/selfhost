@@ -2,7 +2,7 @@ name: immich
 
 services:
   server:
-    image: ghcr.io/immich-app/immich-server:v3
+    image: ghcr.io/immich-app/immich-server:v4
     restart: unless-stopped
     env_file: immich.secret
     # DB_PASSWORD
@@ -19,6 +19,7 @@ services:
       - /srv/photos/icloud:/mnt/icloud:ro
       # old photos not in iCloud, a second external library (import path /mnt/archive)
       - /srv/photos/archive:/mnt/archive:ro
+      - cache:/cache
       - /etc/localtime:/etc/localtime:ro
     ports:
       - "127.0.0.1:2283:2283"
@@ -33,7 +34,7 @@ services:
       test: redis-cli ping | grep -q PONG || exit 1
 
   database:
-    image: ghcr.io/immich-app/postgres:14-vectorchord0.4.3-pgvectors0.2.0@sha256:bcf63357191b76a916ae5eb93464d65c07511da41e3bf7a8416db519b40b1c23
+    image: ghcr.io/immich-app/postgres:19-vectorchord1.5.0@sha256:58056067d55672613dde95d52abdac0beb83e626e8dd94cf53f818e2b64f288f
     restart: unless-stopped
     env_file: immich.secret
     environment:
@@ -47,3 +48,4 @@ services:
 
 volumes:
   pgdata:
+  cache:
