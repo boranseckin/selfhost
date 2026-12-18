@@ -384,8 +384,8 @@ downloader (Immich can't pull from iCloud, and the phones only hold thumbnails).
 - **Storage:** `/srv/photos/icloud` is mounted read-only at `/mnt/icloud` and added as an external
   library (Administration → External Libraries, import path `/mnt/icloud`, rescanned daily).
   Deleting in Immich never touches the files. Immich's own files (thumbnails ~2.5G, motion-photo
-  clips, DB dumps) are in `/srv/photos/immich` on the HDD; Postgres is the `immich_pgdata` volume on
-  the NVMe disk.
+  clips, DB dumps) are in `/srv/photos/immich` on the HDD; Postgres (`immich_pgdata`) and the
+  disposable cache (`immich_cache`, reverse geocoding) are volumes on the NVMe disk.
 - **Archive:** old photos that are deliberately not in iCloud (3.8 GB, 2001–2019) live only in
   `/srv/photos/archive` (root-owned, never changes), mounted read-only at `/mnt/archive`
   as a second external library. Its only other copies are the PBS backups (HDD and B2).
@@ -395,13 +395,11 @@ downloader (Immich can't pull from iCloud, and the phones only hold thumbnails).
   from Canon's maker-note `TimeZone` (`+00:00` on an unset camera), so such photos can be a few hours off.
 - **Access:** `https://immich.<tailnet>.ts.net`, the Tailscale service `svc:immich`.
 - **No machine learning** (no faces or smart search) to fit in RAM; the ML container is left out
-  and `IMMICH_MACHINE_LEARNING_ENABLED=false`.
+  and `IMMICH_CONFIG_MACHINE_LEARNING_ENABLED=false`.
 - **Settings that matter** (stored in the database, not in this repo): Job Settings concurrency
   thumbnails 1, metadata 2, video 1 (defaults pushed the 2.5 GB VM into swap during the first scan,
   which then took ~2 h); Video Transcoding policy **Don't transcode** (iPhone videos are HDR HEVC,
   which Immich always transcodes otherwise; Apple devices play the originals).
-- **Updates:** Watchtower follows `immich-server:v3`. The `valkey` and `postgres` images are pinned
-  by digest as in Immich's release compose file; update them by hand when a release changes them.
 
 ## Internet-facing (dmz) VMs
 
