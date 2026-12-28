@@ -17,6 +17,7 @@
 - [dozzle](https://github.com/amir20/dozzle)
 - [icloudpd](https://github.com/icloud-photos-downloader/icloud_photos_downloader)
 - [immich](https://github.com/immich-app/immich)
+- [uptime-kuma](https://github.com/louislam/uptime-kuma)
 
 ## Hosts
 
