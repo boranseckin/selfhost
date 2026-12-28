@@ -357,12 +357,14 @@ Backup of the personal iCloud Photos library (iCloud stays the primary copy).
   **Resume** in the web UI starts a run immediately. Downloads are written as `*.part` and renamed
   when complete, and the guest agent freezes the filesystem for the VM backup, so a run overlapping
   the 02:00 backup only means the newest files land in the next night's backup.
-- **Copy mode, no `--auto-delete`:** iCloud's indexing check on this account always answers FAILED
-  (`No index with requested name: CPLContainerRelation…`, icloudpd
-  [#1387](https://github.com/icloud-photos-downloader/icloud_photos_downloader/issues/1387)), which
-  is on Apple's side. The listing doesn't use that index and is complete, so `--ignore-indexing-state`
-  is needed on every run, and icloudpd refuses to combine it with `--auto-delete`. Photos deleted in
-  iCloud stay here until removed by hand.
+- **Sync mode (`--auto-delete`):** a photo deleted in iCloud is also deleted here, permanently, once
+  it is missing from two complete runs in a row and still in iCloud's "Recently Deleted"; after that
+  only the PBS backups have it. icloudpd tracks its files in `/srv/photos/icloud/.icloudpd-autodelete.json`.
+  Photos deleted in iCloud before the first complete run with this option stay until removed by hand.
+- **If iCloud's indexing check fails again** (`No index with requested name: CPLContainerRelation…`,
+  icloudpd [#1387](https://github.com/icloud-photos-downloader/icloud_photos_downloader/issues/1387),
+  on Apple's side), runs stop with "has not finished indexing yet". To keep downloading, replace
+  `--auto-delete` with `--ignore-indexing-state`; the two can't be combined.
 - **Personal library only** (`PrimarySync`). Not downloaded: shared albums, Shared with You items,
   and shared collections.
 - **Failed downloads don't alert.** Expired download links (`410 Gone`) fail single files, and the
