@@ -28,13 +28,13 @@ services:
       - database
 
   redis:
-    image: docker.io/valkey/valkey:9@sha256:418652cfb58ef879d4978c33553735d7147016032d5aefaa14c828e611eb9dfd
+    image: docker.io/valkey/valkey:9
     restart: unless-stopped
     healthcheck:
       test: redis-cli ping | grep -q PONG || exit 1
 
   database:
-    image: ghcr.io/immich-app/postgres:19-vectorchord1.5.0@sha256:58056067d55672613dde95d52abdac0beb83e626e8dd94cf53f818e2b64f288f
+    image: ghcr.io/immich-app/postgres:19-vectorchord1.5.0
     restart: unless-stopped
     env_file: immich.secret
     environment:
